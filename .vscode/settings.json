@@ -1,4 +1,15 @@
 {
   "cmake.useCMakePresets": "always",
-  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools"
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "terminal.integrated.profiles.windows": {
+    "Developer PowerShell": {
+        "path": "powershell.exe",
+        "args": [
+            "-NoExit",
+            "-Command",
+            "& 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\Tools\\Launch-VsDevShell.ps1' -Arch amd64"
+        ]
+    }
+  },
+  "terminal.integrated.defaultProfile.windows": "Developer PowerShell"
 }

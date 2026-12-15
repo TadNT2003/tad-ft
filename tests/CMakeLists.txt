@@ -7,7 +7,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)  # Windows: match the CRT you
 FetchContent_MakeAvailable(googletest)
 
 add_executable(tad_ft_tests math_utils_test.cpp)
-target_link_libraries(tad_ft_tests PRIVATE tad_ft_core tad_ft_warnings GTest::gtest_main)
+target_link_libraries(tad_ft_tests PRIVATE tad::core tad_ft_warnings GTest::gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(tad_ft_tests)
