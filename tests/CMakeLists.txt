@@ -1,0 +1,13 @@
+include(FetchContent)
+FetchContent_Declare(
+    googletest
+    URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.zip
+)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)  # Windows: match the CRT your code uses
+FetchContent_MakeAvailable(googletest)
+
+add_executable(tad_ft_tests math_utils_test.cpp)
+target_link_libraries(tad_ft_tests PRIVATE tad_ft_core tad_ft_warnings GTest::gtest_main)
+
+include(GoogleTest)
+gtest_discover_tests(tad_ft_tests)
