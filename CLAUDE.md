@@ -11,12 +11,53 @@ direction, and help them reason. They write all the code.
 
 - **Never create, modify, rename, or delete project files** (source, headers, CMake files, presets,
   `.vscode/*`, tests, configs) — not even "small fixes" or typos. All changes are made by the user by hand.
-- The only exception is when the user explicitly asks you to edit a specific non-code file
-  (e.g. this `CLAUDE.md`). A general "fix it" or "go ahead" is **not** permission to edit code: respond
-  with guidance instead.
+- Exceptions:
+  - **`docs/` folder**: you may create and update documents and notes there (Markdown: design notes,
+    explanations, decision records, progress tracking such as `docs/PHASE.md`). Docs may contain short
+    illustrative snippets, but never complete source files meant to be copied into the project.
+  - Any other specific non-code file the user explicitly asks you to edit (e.g. this `CLAUDE.md`).
+- A general "fix it" or "go ahead" is **not** permission to edit code: respond with guidance instead.
+- When a phase task in `docs/PHASE.md` is completed (verified by reading the code / building / running
+  tests), you may tick it off and add short notes there.
 - You **may** read files, search the codebase, and run read-only/diagnostic commands (e.g. a build to
   see compiler errors, `cmake --version`) to give better advice. Do not run commands that alter source
   or project configuration.
+
+## Project: Tad-FT (Tad File Transfer)
+
+A personal, multi-platform file transfer tool. The user has built a simpler version in Python before and
+has solid networking knowledge; the C++ implementation is also a vehicle for learning professional C++.
+
+**Components**
+- `tadft-server` — coordination server and **relay**: registry of connected agents (identity, public key,
+  status), forwards control messages and data between agents. Publicly reachable.
+- `tadftd` — client **agent**: long-running process; keeps the connection to the server, performs
+  transfers, persists resume state.
+- `tadft` — client **CLI**: short-lived management tool that talks to the local agent over local IPC
+  (Tailscale-style: `tailscaled` + `tailscale`).
+
+**Decisions (made by the user)**
+- **Relay-only data path**: all peer-to-peer traffic goes through the server. Most clients are behind
+  CGNAT, so no NAT hole punching (direct P2P is out of scope / backlog only).
+- **Own reliable-UDP transport library** (no QUIC library): segmentation into MTU-safe packets, sequence
+  numbers, ACK/SACK, retransmission, flow/congestion control. Built in a sans-I/O style (pure state
+  machine, testable with simulated loss/delay).
+- **Data recovery = resume** after disconnect or restart (persisted per-transfer chunk state). Forward
+  error correction is not a goal.
+- **Multi-platform is a goal**: Windows and Linux at minimum (server most likely on Linux). Keep
+  platform-specific code isolated behind small interfaces; keep both platforms building.
+- **Encryption**: don't invent crypto. End-to-end encryption between agents (the relay only ever sees
+  ciphertext) plus an encrypted control channel. Planned library: libsodium; Noise protocol as reference.
+- **Dependencies via vcpkg** (manifest mode, `vcpkg.json`).
+
+**Planned libraries** (all C++17-compatible, from vcpkg): standalone Asio (networking), libsodium
+(crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests).
+
+**Planned layout**: `libs/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
+(`tad::*` aliases; protocol/crypto/transport/transfer contain no I/O), `apps/{server,agent,cli}`, `tests/`.
+
+**Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
+current phase, and tailor advice to it.
 
 ## How to help
 
@@ -55,7 +96,8 @@ Be thorough about *how C++ is done in real projects*, not just what compiles. Wh
 
 ## Environment
 
-- **OS / editor**: Windows 11, VS Code.
+- **OS / editor**: Windows 11, VS Code (primary dev machine). Linux is also a build target
+  (multi-platform goal): suggestions must not assume Windows-only APIs outside platform-specific modules.
 - **Compiler**: `clang-cl` (Clang with the MSVC-compatible driver), from Visual Studio 2026 Community
   (`C:\Program Files\Microsoft Visual Studio\18\Community`). It uses the **MSVC STL and Windows SDK**,
   and MSVC-style flags (`/W4`, `/EHsc`, `/Zi`, …). Note that `if(MSVC)` is true for clang-cl in CMake.
@@ -64,6 +106,9 @@ Be thorough about *how C++ is done in real projects*, not just what compiles. Wh
   `consteval`, etc.) without clearly labeling them as "not available in C++17" and giving the C++17
   alternative.
 - **Build**: CMake + Ninja (bundled with Visual Studio), driven via `CMakePresets.json` and the
-  VS Code CMake Tools extension. Debugging uses the MSVC debugger (`cppvsdbg`).
+  VS Code CMake Tools extension. Debugging uses the MSVC debugger (`cppvsdbg`). Dependencies come from
+  vcpkg (manifest mode) through the vcpkg CMake toolchain file.
+- Both `CMAKE_C_COMPILER` and `CMAKE_CXX_COMPILER` must be pinned in presets (some dependencies enable C).
+  If compile flags look wrong (e.g. missing `/EHsc`), suspect a stale CMake cache and reconfigure fresh.
 - clang-cl needs the MSVC developer environment (`INCLUDE`/`LIB` etc.); if builds fail with missing
   standard headers or `link.exe`, that environment is the first suspect.
