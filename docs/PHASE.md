@@ -46,14 +46,14 @@ Dependencies & presets
 - [x] Windows: vcpkg clone + `VCPKG_ROOT` set
 - [x] Windows: build actually uses the clone — `CMAKE_TOOLCHAIN_FILE` in `CMakeCache.txt` must point
       into `VCPKG_ROOT`, not Visual Studio's bundled vcpkg (see notes)
-- [ ] macOS: Xcode Command Line Tools, Homebrew `cmake ninja pkg-config`, vcpkg clone + `VCPKG_ROOT`
-      in `~/.zshrc`
+- [x] macOS: Xcode Command Line Tools, Homebrew `cmake ninja pkg-config`, vcpkg clone + `VCPKG_ROOT`
+      visible to VS Code (see notes)
 
 Repository hygiene
-- [ ] `.gitattributes` with `* text=auto eol=lf`
+- [x] `.gitattributes` with `* text=auto eol=lf`
 - [x] `.gitignore` covers `vcpkg_installed/` (created at the repo root when vcpkg runs from the command
       line in manifest mode)
-- [ ] `launch.json` debug configs per platform: `cppvsdbg` (Windows), LLDB (macOS)
+- [x] `launch.json` debug configs per platform: `cppvsdbg` (Windows), LLDB (macOS)
 
 Project structure
 - [ ] Remove the `gcd` demo code (or keep it only until the first real library exists)
@@ -63,7 +63,7 @@ Project structure
 
 Platforms
 - [x] Windows: builds warning-clean, tests pass
-- [ ] macOS: builds warning-clean, tests pass
+- [x] macOS: builds warning-clean, tests pass
 - [ ] Linux CI (e.g. GitHub Actions `ubuntu-latest`, GCC, `linux-debug` preset): builds and runs tests
       on every push; ideally Windows and macOS jobs too
 
@@ -82,6 +82,13 @@ Notes:
   (CMake Tools warns about `"x64"`).
 - 2026-12-16 — Resolved: VS "vcpkg package manager" component uninstalled; toolchain now resolves to the
   clone; toolset fixed to `host=x64`. Windows build warning-clean, 5/5 tests pass.
+- 2026-12-16 — `.gitattributes` added, index renormalized (no CRLF in index; commit `17147a6`).
+  `launch.json` has LLDB (`cppdbg` + `MIMode: lldb`) and `cppvsdbg` configs. macOS toolchain + vcpkg set
+  up and `macos-debug` configures (reported by user). Gotcha: macOS GUI apps don't read `~/.zshrc`; VS Code
+  must inherit `VCPKG_ROOT` (quit with Cmd+Q and relaunch from a terminal, or export it in `~/.zshenv`).
+- 2026-12-16 — First macOS build caught shared code using MSVC-only predefined macros (`_MSC_VER`,
+  `_MSVC_LANG`) in `main.cpp` → compile error under Apple Clang. Fixed by making `main.cpp` a thin app
+  over `tad::gcd` (commit `9db9fb5`). Windows and macOS: build clean, 5/5 tests pass.
 - macOS replaces local WSL as the second dev platform (storage constraints on the Windows machine);
   Linux coverage comes from CI until a local Linux environment is needed (Phase 6).
 
