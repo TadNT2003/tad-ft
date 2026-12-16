@@ -1,0 +1,114 @@
+name: CMake debug build check on multiple platforms
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # Set up a matrix to run the following 3 configurations:
+      # 1. <Windows, Debug, latest MSVC compiler>
+      # 2. <Linux, Debug, latest GCC compiler>
+      # 3. <MacOS, Debug, latest Clang compiler>
+      matrix:
+        include:
+          - os: windows-latest
+            build_type: debug
+            cpp_compiler: clang-cl
+            platform: windows
+          - os: ubuntu-latest
+            build_type: debug
+            cpp_compiler: g++
+            platform: linux
+          - os: macos-latest
+            build_type: debug
+            cpp_compiler: clang++
+            platform: macos
+            
+    steps:
+    - name: Source checkout
+      uses: actions/checkout@v4
+
+    - name: Install Ninja
+      uses: seanmiddleditch/gha-setup-ninja@v6
+      # Default runner doesn't have Ninja configured
+
+    - name: Setup MSVC (Windows)
+      uses: ilammy/msvc-dev-cmd@v1
+      if: runner.os == 'Windows'
+      # Windows runner doesn't have MSVC toolchain
+
+    - name: Prefer Visual Studio's clang-cl (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $llvm = Join-Path $env:VCINSTALLDIR 'Tools\Llvm\x64\bin'
+        & "$llvm\clang-cl.exe" --version
+        Add-Content -Path $env:GITHUB_PATH -Value $llvm
+      # Override default "Program FIles\LLVM" to Visual Studio's one
+
+    - name: Setup environment
+      id: env
+      shell: bash
+      run: |
+        echo "VCPKG_ROOT=${{ runner.temp }}/vcpkg" >> "$GITHUB_ENV"
+        echo "VCPKG_BINARY_SOURCES=clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite" >> "$GITHUB_ENV"
+        mkdir -p "${{ runner.temp }}/vcpkg-bincache"
+      # Setup environment variables and cache
+      
+    - name: Clone custom vcpkg
+      id: clone-vcpkg
+      shell: bash
+      run: |
+        git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+        git -C "$VCPKG_ROOT" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+      # Pin to exact version used by the project's vcpkg.json
+
+    - name: Setup vcpkg (Windows)
+      id: setup-win-vcpkg
+      shell: pwsh
+      run: '& "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics'
+      if: runner.os == 'Windows'
+      # Running vcpkg bootstrap script on Windows
+
+    - name: Setup vcpkg (Linux, MacOS)
+      id: setup-unix-vcpkg
+      shell: bash
+      run: '"$VCPKG_ROOT"/bootstrap-vcpkg.sh -disableMetrics'
+      if: runner.os != 'Windows'
+      # Running vcpkg bootstrap script on Linux/MacOS
+
+    - name: Cache vcpkg
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg-bincache
+        key: vcpkg-bin-${{ matrix.platform }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('vcpkg.json') }}
+        restore-keys: |
+          vcpkg-bin-${{ matrix.platform }}
+      # Cache vcpkg binaries
+        
+    - name: Check toolchain
+      shell: bash
+      run: |
+        cmake --version
+        ninja --version
+        which ${{ matrix.cpp_compiler }}
+        ${{ matrix.cpp_compiler }} --version
+      # Log toolchain
+        
+    - name: Configure CMake preset
+      run: >
+        cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }}
+
+    - name: Build
+      run: >
+        cmake --build --preset ${{ matrix.platform }}-${{ matrix.build_type }}
+
+    - name: Test
+      run: >
+        ctest --preset ${{ matrix.platform }}-${{ matrix.build_type }}
