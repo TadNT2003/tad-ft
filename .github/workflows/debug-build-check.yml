@@ -1,6 +1,8 @@
 name: CMake debug build check on multiple platforms
 
 on:
+  push:
+    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
 
@@ -41,6 +43,8 @@ jobs:
       shell: bash
       run: |
         echo "VCPKG_ROOT=${{ runner.temp }}/vcpkg" >> "$GITHUB_ENV"
+        echo "VCPKG_BINARY_SOURCES=clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite" >> "$GITHUB_ENV"
+        mkdir -p "${{ runner.temp }}/vcpkg-bincache"
       
     - name: Clone custom vcpkg
       id: clone-vcpkg
@@ -52,7 +56,7 @@ jobs:
     - name: Setup vcpkg (Windows)
       id: setup-win-vcpkg
       shell: pwsh
-      run: '"$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics'
+      run: '& "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics'
       if: runner.os == 'Windows'
 
     - name: Setup vcpkg (Linux, MacOS)
@@ -61,6 +65,14 @@ jobs:
       run: '"$VCPKG_ROOT"/bootstrap-vcpkg.sh -disableMetrics'
       if: runner.os != 'Windows'
 
+    - name: Cache vcpkg
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/vcpkg-bincache
+        key: vcpkg-bin-${{ matrix.platform }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('vcpkg.json') }}
+        restore-keys: |
+          vcpkg-bin-${{ matrix.platform }} 
+        
     - name: Configure CMake preset
       run: >
         cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }}
