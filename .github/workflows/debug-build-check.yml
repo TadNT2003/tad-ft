@@ -31,6 +31,19 @@ jobs:
             c_compiler: clang
             cpp_compiler: clang++
             kernel: macos
+        exclude:
+          - os: windows-latest
+            c_compiler: gcc
+          - os: windows-latest
+            c_compiler: clang
+          - os: ubuntu-latest
+            c_compiler: clang-cl
+          - os: ubuntu-latest
+            c_compiler: clang
+          - os: macos-latest
+            c_compiler: gcc
+          - os: macos-latest
+            c_compiler: clang-cl
     env:
       VCPKG_ROOT: "~/devtools/vcpkg"
 
