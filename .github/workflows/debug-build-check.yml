@@ -39,7 +39,7 @@ jobs:
       id: vcpkg
       shell: bash
       run: |
-        git clone -b 2025.08.07 https://github.com/microsoft/vcpkg.git ~/devtools/vcpkg
+        git clone -b 2025.08.27 https://github.com/microsoft/vcpkg.git ~/devtools/vcpkg
         ~/devtools/vcpkg/bootstrap-vcpkg.sh -disableMetrics
         echo "VCPKG_ROOT: $VCPKG_ROOT"
 
