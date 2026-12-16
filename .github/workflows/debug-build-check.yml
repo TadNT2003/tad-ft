@@ -1,0 +1,59 @@
+name: CMake debug build check on multiple platforms
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      # Set up a matrix to run the following 3 configurations:
+      # 1. <Windows, Release, latest MSVC compiler toolchain on the default runner image, default generator>
+      # 2. <Linux, Release, latest GCC compiler toolchain on the default runner image, default generator>
+      # 3. <MacOS, Release, latest Clang compiler toolchain on the default runner image, default generator>
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        build_type: [debug]
+        c_compiler: [gcc, clang, clang-cl]
+        kernel: [linux, windows, macos]
+        include:
+          - os: windows-latest
+            c_compiler: clang-cl
+            cpp_compiler: clang-cl
+            kernel: windows
+          - os: ubuntu-latest
+            c_compiler: gcc
+            cpp_compiler: g++
+            kernel: linux
+          - os: macos-latest
+            c_compiler: clang
+            cpp_compiler: clang++
+            kernel: macos
+    env:
+      VCPKG_ROOT: "~/devtools/vcpkg"
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup custom vcpkg
+      id: vcpkg
+      shell: bash
+      run: |
+        git clone -b 2026.10.16 https://github.com/microsoft/vcpkg.git ~/devtools/vcpkg
+        ~/devtools/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+        echo "VCPKG_ROOT: $VCPKG_ROOT"
+
+    - name: Configure CMake preset
+      run: >
+        cmake --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
+
+    - name: Build
+      run: >
+        cmake --build --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
+
+    - name: Test
+      run: >
+        ctest --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
