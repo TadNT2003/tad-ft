@@ -10,47 +10,65 @@ jobs:
     strategy:
       fail-fast: false
       # Set up a matrix to run the following 3 configurations:
-      # 1. <Windows, Release, latest MSVC compiler toolchain on the default runner image, default generator>
-      # 2. <Linux, Release, latest GCC compiler toolchain on the default runner image, default generator>
-      # 3. <MacOS, Release, latest Clang compiler toolchain on the default runner image, default generator>
+      # 1. <Windows, Debug, latest MSVC compiler>
+      # 2. <Linux, Debug, latest GCC compiler>
+      # 3. <MacOS, Debug, latest Clang compiler>
       matrix:
         include:
           - os: windows-latest
             build_type: debug
-            c_compiler: clang-cl
-            kernel: windows
+            platform: windows
           - os: ubuntu-latest
             build_type: debug
-            c_compiler: gcc
-            kernel: linux
+            platform: linux
           - os: macos-latest
             build_type: debug
-            c_compiler: clang
-            kernel: macos
+            platform: macos
             
-    env:
-      VCPKG_ROOT: "~/devtools/vcpkg"
-
     steps:
-    - name: Checkout
+    - name: Source checkout
       uses: actions/checkout@v4
-      
-    - name: Setup custom vcpkg
-      id: vcpkg
+
+    - name: Install Ninja
+      uses: seanmiddleditch/gha-setup-ninja@v6
+
+    - name: Setup Windows MSVC
+      uses: ilammy/msvc-dev-cmd@v1
+      if: runner.os == 'Windows'
+
+    - name: Setup environment
+      id: env
       shell: bash
       run: |
-        git clone -b 2025.08.27 https://github.com/microsoft/vcpkg.git ~/devtools/vcpkg
-        ~/devtools/vcpkg/bootstrap-vcpkg.sh -disableMetrics
-        echo "VCPKG_ROOT: $VCPKG_ROOT"
+        echo "VCPKG_ROOT=${{ runner.temp }}/vcpkg" >> "$GITHUB_ENV"
+      
+    - name: Clone custom vcpkg
+      id: clone-vcpkg
+      shell: bash
+      run: |
+        git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+        git -C "$VCPKG_ROOT" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+
+    - name: Setup vcpkg (Windows)
+      id: setup-win-vcpkg
+      shell: pwsh
+      run: '"$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics'
+      if: runner.os == 'Windows'
+
+    - name: Setup vcpkg (Linux, MacOS)
+      id: setup-unix-vcpkg
+      shell: bash
+      run: '"$VCPKG_ROOT"/bootstrap-vcpkg.sh -disableMetrics'
+      if: runner.os != 'Windows'
 
     - name: Configure CMake preset
       run: >
-        cmake --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
+        cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }}
 
     - name: Build
       run: >
-        cmake --build --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
+        cmake --build --preset ${{ matrix.platform }}-${{ matrix.build_type }}
 
     - name: Test
       run: >
-        ctest --preset ${{ matrix.kernel }}-${{ matrix.build_type }}
+        ctest --preset ${{ matrix.platform }}-${{ matrix.build_type }}
