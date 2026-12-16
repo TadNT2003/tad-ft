@@ -64,8 +64,8 @@ Project structure
 Platforms
 - [x] Windows: builds warning-clean, tests pass
 - [x] macOS: builds warning-clean, tests pass
-- [ ] Linux CI (e.g. GitHub Actions `ubuntu-latest`, GCC, `linux-debug` preset): builds and runs tests
-      on every push; ideally Windows and macOS jobs too
+- [x] CI (GitHub Actions, `.github/workflows/debug-build-check.yml`): Linux (GCC), Windows (clang-cl) and
+      macOS (Apple Clang) build and run tests on pull requests to `main` and pushes to `main`
 
 **Done when:** from a fresh clone, configure + build + `ctest` succeed on Windows and macOS with only
 `VCPKG_ROOT` set beforehand, and the Linux CI job is green.
@@ -89,6 +89,13 @@ Notes:
 - 2026-12-16 — First macOS build caught shared code using MSVC-only predefined macros (`_MSC_VER`,
   `_MSVC_LANG`) in `main.cpp` → compile error under Apple Clang. Fixed by making `main.cpp` a thin app
   over `tad::gcd` (commit `9db9fb5`). Windows and macOS: build clean, 5/5 tests pass.
+- 2026-12-16 — CI passes on all three platforms (reported by user). Lessons:
+  - CI checks out vcpkg at the `builtin-baseline` commit read from `vcpkg.json`; an older vcpkg checkout
+    doesn't know the versions the baseline asks for.
+  - Plain `cmake --preset` ignores `"strategy": "external"`, so Windows needs `msvc-dev-cmd`. It may
+    overwrite `VCPKG_ROOT`, so set `VCPKG_ROOT` after it.
+  - Use Visual Studio's own clang-cl (`VC\Tools\Llvm\x64\bin`). The runner's standalone LLVM 20 came first
+    on PATH and was too old for the MSVC STL (`STL1000`, needs Clang 22+).
 - macOS replaces local WSL as the second dev platform (storage constraints on the Windows machine);
   Linux coverage comes from CI until a local Linux environment is needed (Phase 6).
 

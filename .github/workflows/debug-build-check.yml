@@ -9,10 +9,13 @@ on:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       # Set up a matrix to run the following 3 configurations:
-      # 1. <Windows, Debug, latest MSVC compiler>
+      # 1. <Windows, Debug, latest clang-cl compiler>
       # 2. <Linux, Debug, latest GCC compiler>
       # 3. <MacOS, Debug, latest Clang compiler>
       matrix:
@@ -41,7 +44,7 @@ jobs:
     - name: Setup MSVC (Windows)
       uses: ilammy/msvc-dev-cmd@v1
       if: runner.os == 'Windows'
-      # Windows runner doesn't have MSVC toolchain
+      # Windows runner doesn't have MSVC environment
 
     - name: Prefer Visual Studio's clang-cl (Windows)
       if: runner.os == 'Windows'
@@ -56,6 +59,7 @@ jobs:
       id: env
       shell: bash
       run: |
+        echo "RUNNER_IMAGE=${ImageOS}-${ImageVersion}" >> "$GITHUB_ENV"
         echo "VCPKG_ROOT=${{ runner.temp }}/vcpkg" >> "$GITHUB_ENV"
         echo "VCPKG_BINARY_SOURCES=clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite" >> "$GITHUB_ENV"
         mkdir -p "${{ runner.temp }}/vcpkg-bincache"
@@ -87,7 +91,7 @@ jobs:
       uses: actions/cache@v4
       with:
         path: ${{ runner.temp }}/vcpkg-bincache
-        key: vcpkg-bin-${{ matrix.platform }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('vcpkg.json') }}
+        key: vcpkg-bin-${{ matrix.platform }}-${{ env.RUNNER_IMAGE }}-${{ hashFiles('vcpkg.json') }}
         restore-keys: |
           vcpkg-bin-${{ matrix.platform }}
       # Cache vcpkg binaries
@@ -103,7 +107,7 @@ jobs:
         
     - name: Configure CMake preset
       run: >
-        cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }}
+        cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
 
     - name: Build
       run: >
