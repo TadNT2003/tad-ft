@@ -44,14 +44,14 @@ Dependencies & presets
 - [x] Presets use the vcpkg toolchain file; per-platform presets (`windows-*`, `macos-*`, `linux-*`)
       with explicit compilers and triplets
 - [x] Windows: vcpkg clone + `VCPKG_ROOT` set
-- [ ] Windows: build actually uses the clone — `CMAKE_TOOLCHAIN_FILE` in `CMakeCache.txt` must point
+- [x] Windows: build actually uses the clone — `CMAKE_TOOLCHAIN_FILE` in `CMakeCache.txt` must point
       into `VCPKG_ROOT`, not Visual Studio's bundled vcpkg (see notes)
 - [ ] macOS: Xcode Command Line Tools, Homebrew `cmake ninja pkg-config`, vcpkg clone + `VCPKG_ROOT`
       in `~/.zshrc`
 
 Repository hygiene
 - [ ] `.gitattributes` with `* text=auto eol=lf`
-- [ ] `.gitignore` covers `vcpkg_installed/` (created at the repo root when vcpkg runs from the command
+- [x] `.gitignore` covers `vcpkg_installed/` (created at the repo root when vcpkg runs from the command
       line in manifest mode)
 - [ ] `launch.json` debug configs per platform: `cppvsdbg` (Windows), LLDB (macOS)
 
@@ -80,6 +80,8 @@ Notes:
   `toolchainFile` in a gitignored `CMakeUserPresets.json`; then fresh configure and check the
   `-DCMAKE_TOOLCHAIN_FILE=` argument in the CMake Tools output. Also fix `"toolset"` → `"host=x64"`
   (CMake Tools warns about `"x64"`).
+- 2026-12-16 — Resolved: VS "vcpkg package manager" component uninstalled; toolchain now resolves to the
+  clone; toolset fixed to `host=x64`. Windows build warning-clean, 5/5 tests pass.
 - macOS replaces local WSL as the second dev platform (storage constraints on the Windows machine);
   Linux coverage comes from CI until a local Linux environment is needed (Phase 6).
 
