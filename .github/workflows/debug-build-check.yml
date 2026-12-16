@@ -21,28 +21,22 @@ jobs:
         include:
           - os: windows-latest
             c_compiler: clang-cl
-            cpp_compiler: clang-cl
             kernel: windows
           - os: ubuntu-latest
             c_compiler: gcc
-            cpp_compiler: g++
             kernel: linux
           - os: macos-latest
             c_compiler: clang
-            cpp_compiler: clang++
             kernel: macos
         exclude:
           - os: windows-latest
             c_compiler: [gcc, clang]
-            cpp_compiler: [g++, clang++]
             kernel: [linux, macos]
           - os: ubuntu-latest
             c_compiler: [clang-cl, clang]
-            cpp_compiler: [clang-cl, clang++]
             kernel: [windows, macos]
           - os: macos-latest
             c_compiler: [gcc, clang-cl]
-            cpp_compiler: [g++, clang-cl]
             kernel: [linux, windows]
             
     env:
