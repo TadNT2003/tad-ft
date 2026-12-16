@@ -30,7 +30,29 @@ Linux environment (Docker on the Mac, WSL on D:, or the VPS) is required by Phas
 
 Key decisions (see `CLAUDE.md` for details): relay-only data path (clients behind CGNAT), own reliable
 UDP transport, recovery = resume after disconnect/restart, Windows + macOS + Linux (CI) support,
-libsodium for crypto, vcpkg for dependencies.
+libsodium for crypto, vcpkg for dependencies (listed in [DEPENDENCIES.md](DEPENDENCIES.md)).
+
+**Internal libraries**
+
+| Library | Responsibility | Depends on | Created in |
+|---|---|---|---|
+| `tad::common` | Small shared types: error/result type, byte views, bounds-checked byte reader/writer | — | Phase 0 |
+| `tad::protocol` | Message definitions, encoding/decoding, framing | `common` | Phase 0 |
+| `tad::net` | Asio sockets and timers; carries `protocol` frames, drives `transport` from Phase 6 | `common`, `protocol`, `transport` (from Phase 6) | Phase 2 |
+| `tad::transfer` | Splitting files into chunks, manifests, verification, resume state | `common`, `protocol`, `crypto` | Phase 3 |
+| `tad::crypto` | Safe wrapper over libsodium: hashes, keys, encryption | `common` | Phase 3 |
+| `tad::transport` | Reliable UDP logic: sequence numbers, ACKs, retransmission | `common` | Phase 5 |
+
+Apps (created in Phase 2, linking each library once it exists): `tadft-server` uses `net`, `protocol` and
+`crypto`; `tadftd` uses all six; `tadft` uses `net` and `protocol`.
+
+Rules:
+- No dependency cycles. If two libraries seem to need each other, move the shared part to `common` or let
+  the app connect them.
+- `transfer` must not depend on `net`, and `protocol` and `transport` must not depend on each other.
+- `common` stays free of third-party libraries. Logging and config are set up in the apps.
+- `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` reads and writes files but does no
+  network I/O.
 
 ---
 
@@ -57,8 +79,8 @@ Repository hygiene
 
 Project structure
 - [ ] Remove the `gcd` demo code (or keep it only until the first real library exists)
-- [ ] Skeleton targets: `libs/{common,protocol,crypto,transport,transfer,net}` and
-      `apps/{server,agent,cli}`, each with `tad::*` alias, warnings target linked `PRIVATE`
+- [ ] Skeleton for `libs/common` and `libs/protocol`, each with a `tad::*` alias and the warnings target
+      linked `PRIVATE`. The other libraries and the apps are created in the phase that needs them.
 - [ ] Per-library test executables registered with CTest
 
 Platforms
@@ -103,8 +125,8 @@ Notes:
 
 **Goal:** a pure (no I/O) library defining every message and its binary encoding, fully unit-tested.
 
-- [ ] Byte buffer helpers: writer/reader for fixed-width integers in network byte order, bytes, strings
-      (length-prefixed), with bounds checks on every read
+- [ ] Byte buffer helpers in `tad::common` (`tad::transport` needs them too): writer/reader for fixed-width
+      integers in network byte order, bytes, strings (length-prefixed), with bounds checks on every read
 - [ ] Message framing for stream transports: length-prefixed frames, max frame size, partial-read handling
 - [ ] Message header: protocol version, message type, request/correlation id
 - [ ] Control messages: register/hello, heartbeat, peer list request/response, error
@@ -124,6 +146,7 @@ Notes:
 **Goal:** agents connect to the server over TCP, register, stay alive, and list peers; the CLI talks to
 the local agent.
 
+- [ ] Create `libs/net` and `apps/{server,agent,cli}`; add Asio, CLI11 and spdlog to `vcpkg.json`
 - [ ] `tad::net`: Asio `io_context` wrapper, TCP connection class with safe async lifetime
       (`std::enable_shared_from_this`), framed read/write using `tad::protocol`
 - [ ] Server: accept connections, peer registry (add/remove on connect/disconnect), heartbeat timeouts
@@ -141,6 +164,8 @@ restart by reconnecting.
 **Goal:** send a file from agent A to agent B via the server, correctly and resumably. The transfer logic
 (`tad::transfer`) must be **transport-agnostic** so Phase 6 can swap TCP for UDP.
 
+- [ ] Create `libs/transfer` and `libs/crypto` (hashing only for now); add libsodium to `vcpkg.json`, after
+      installing its build tools on macOS and in CI (see [DEPENDENCIES.md](DEPENDENCIES.md))
 - [ ] Transfer offer/accept flow between agents (relayed by server)
 - [ ] File manifest: name, size (`uint64_t`), chunk size, per-chunk hash, whole-file hash
 - [ ] Chunked streaming read/write (never load a whole file); disk I/O off the event-loop thread
@@ -164,7 +189,7 @@ and the result is byte-identical.
 
 **Goal:** the relay never sees plaintext; agents authenticate each other and the server.
 
-- [ ] `tad::crypto`: RAII wrappers over libsodium (keys wiped on destruction, `sodium_init` once)
+- [ ] Extend `tad::crypto`: RAII wrappers for keys (wiped on destruction), `sodium_init` called once
 - [ ] Long-term identity keypairs per agent (and server), stored securely on disk
 - [ ] Authenticated key exchange for the control channel (agent ↔ server)
 - [ ] End-to-end handshake between agents through the relay (Noise `IK`/`XX` as reference design)
@@ -182,6 +207,7 @@ Notes:
 **Goal:** a pure state-machine library providing reliable, ordered, flow-controlled delivery over
 datagrams, testable without sockets.
 
+- [ ] Create `libs/transport`
 - [ ] API shape: feed datagrams + current time in; get datagrams to send, delivered data, and next
       timer deadline out (no sockets, no clocks, no threads inside)
 - [ ] Segmentation: payloads split into MTU-safe packets (~1200 bytes UDP payload), reassembly

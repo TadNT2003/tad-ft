@@ -57,10 +57,16 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 - **Dependencies via vcpkg** (manifest mode, `vcpkg.json`).
 
 **Planned libraries** (all C++17-compatible, from vcpkg): standalone Asio (networking), libsodium
-(crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests).
+(crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests). Each is added
+when its phase starts; see `docs/DEPENDENCIES.md`.
 
 **Planned layout**: `libs/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
-(`tad::*` aliases; protocol/crypto/transport/transfer contain no I/O), `apps/{server,agent,cli}`, `tests/`.
+(`tad::*` aliases), `apps/{server,agent,cli}`, `tests/`. Only `common` and `protocol` are created in
+Phase 0; each other library and the apps are created in the phase that needs them. The dependency table
+and rules are in `docs/PHASE.md`. In short:
+- `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` does file I/O but no network I/O,
+  and must not depend on `net`.
+- `common` has no third-party dependencies; logging and config are set up in the apps.
 
 **Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
 current phase, and tailor advice to it.
