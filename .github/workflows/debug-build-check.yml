@@ -49,7 +49,7 @@ jobs:
       run: |
         $llvm = Join-Path $env:VCINSTALLDIR 'Tools\Llvm\x64\bin'
         & "$llvm\clang-cl.exe" --version
-        Add-Content -Path $env:GITHUG_PATH -Value $llvm
+        Add-Content -Path $env:GITHUB_PATH -Value $llvm
       # Override default "Program FIles\LLVM" to Visual Studio's one
 
     - name: Setup environment
