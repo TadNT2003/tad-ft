@@ -1,3 +1,4 @@
 # Build output
 build/
 .vs/
+vcpkg_installed/

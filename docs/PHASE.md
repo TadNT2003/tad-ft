@@ -1,8 +1,19 @@
 # Tad-FT — Phase Plan & Progress
 
-Staged plan for Tad-FT (Tad File Transfer). Each phase ends with something that **builds on Windows and
-Linux, runs, and is covered by tests**. Tick items as they are done; add short notes under a phase when a
-decision is made or something non-obvious is learned.
+Staged plan for Tad-FT (Tad File Transfer). Each phase ends with something that **builds on all
+platforms, runs, and is covered by tests**. Tick items as they are done; add short notes under a phase
+when a decision is made or something non-obvious is learned.
+
+**Platforms**
+
+| Platform | Role | Toolchain | vcpkg triplet |
+|---|---|---|---|
+| Windows | Primary dev machine | clang-cl + MSVC STL | `x64-windows-static-md` |
+| macOS (Apple Silicon) | Second dev machine | Apple Clang + libc++ | `arm64-osx` |
+| Linux | CI build + server deployment target | GCC + libstdc++ | `x64-linux` |
+
+Three compilers and three standard libraries: each catches portability bugs the others miss. A local
+Linux environment (Docker on the Mac, WSL on D:, or the VPS) is required by Phase 6 at the latest.
 
 **Current phase:** 0 — Foundation
 
@@ -18,30 +29,59 @@ decision is made or something non-obvious is learned.
 | 7 | Productionize: config, logging, services, deployment | ⬜ Not started |
 
 Key decisions (see `CLAUDE.md` for details): relay-only data path (clients behind CGNAT), own reliable
-UDP transport, recovery = resume after disconnect/restart, Windows + Linux support, libsodium for crypto,
-vcpkg for dependencies.
+UDP transport, recovery = resume after disconnect/restart, Windows + macOS + Linux (CI) support,
+libsodium for crypto, vcpkg for dependencies.
 
 ---
 
 ## Phase 0 — Foundation
 
-**Goal:** an empty-but-real project structure that builds and tests on Windows and Linux, with all
-dependencies coming from vcpkg.
+**Goal:** an empty-but-real project structure that builds and tests on Windows, macOS and Linux (CI),
+with all dependencies coming from vcpkg.
 
-- [ ] vcpkg installed (standalone clone), `VCPKG_ROOT` set on each dev machine
-- [ ] `vcpkg.json` manifest with `builtin-baseline`; GoogleTest moved from FetchContent to vcpkg
-- [ ] Presets use the vcpkg toolchain file; explicit triplet per platform
-      (e.g. `x64-windows-static-md`, `x64-linux`)
+Dependencies & presets
+- [x] `vcpkg.json` manifest with `builtin-baseline`; GoogleTest moved from FetchContent to vcpkg
+- [x] Presets use the vcpkg toolchain file; per-platform presets (`windows-*`, `macos-*`, `linux-*`)
+      with explicit compilers and triplets
+- [x] Windows: vcpkg clone + `VCPKG_ROOT` set
+- [ ] Windows: build actually uses the clone — `CMAKE_TOOLCHAIN_FILE` in `CMakeCache.txt` must point
+      into `VCPKG_ROOT`, not Visual Studio's bundled vcpkg (see notes)
+- [ ] macOS: Xcode Command Line Tools, Homebrew `cmake ninja pkg-config`, vcpkg clone + `VCPKG_ROOT`
+      in `~/.zshrc`
+
+Repository hygiene
+- [ ] `.gitattributes` with `* text=auto eol=lf`
+- [ ] `.gitignore` covers `vcpkg_installed/` (created at the repo root when vcpkg runs from the command
+      line in manifest mode)
+- [ ] `launch.json` debug configs per platform: `cppvsdbg` (Windows), LLDB (macOS)
+
+Project structure
 - [ ] Remove the `gcd` demo code (or keep it only until the first real library exists)
 - [ ] Skeleton targets: `libs/{common,protocol,crypto,transport,transfer,net}` and
       `apps/{server,agent,cli}`, each with `tad::*` alias, warnings target linked `PRIVATE`
 - [ ] Per-library test executables registered with CTest
-- [ ] Linux environment available (WSL Ubuntu or a Linux machine) with a Linux preset (GCC or Clang)
-- [ ] Project builds warning-clean and tests pass on **both** Windows and Linux
-- [ ] (Optional) CI building both platforms
 
-**Done when:** `cmake --preset <platform-debug>`, build and `ctest` succeed on Windows and Linux from a
-fresh clone, with only `VCPKG_ROOT` set beforehand.
+Platforms
+- [x] Windows: builds warning-clean, tests pass
+- [ ] macOS: builds warning-clean, tests pass
+- [ ] Linux CI (e.g. GitHub Actions `ubuntu-latest`, GCC, `linux-debug` preset): builds and runs tests
+      on every push; ideally Windows and macOS jobs too
+
+**Done when:** from a fresh clone, configure + build + `ctest` succeed on Windows and macOS with only
+`VCPKG_ROOT` set beforehand, and the Linux CI job is green.
+
+Notes:
+- 2026-12-15 — vcpkg integrated (commit `6114f2f`), baseline `40e3fc79` = vcpkg clone HEAD. Windows
+  build/tests pass, but the toolchain resolves to VS's bundled vcpkg.
+- 2026-12-16 — Root cause (the earlier "stale VS Code environment" diagnosis was wrong): CMake Tools
+  loads the VS developer environment for `"strategy": "external"` presets, and VS's `vcpkg-init.cmd`
+  unconditionally sets `VCPKG_ROOT` to the bundled copy, so `$env{VCPKG_ROOT}` expands to it. Fix:
+  uninstall VS component "vcpkg package manager" (`Microsoft.VisualStudio.Component.Vcpkg`), or override
+  `toolchainFile` in a gitignored `CMakeUserPresets.json`; then fresh configure and check the
+  `-DCMAKE_TOOLCHAIN_FILE=` argument in the CMake Tools output. Also fix `"toolset"` → `"host=x64"`
+  (CMake Tools warns about `"x64"`).
+- macOS replaces local WSL as the second dev platform (storage constraints on the Windows machine);
+  Linux coverage comes from CI until a local Linux environment is needed (Phase 6).
 
 ## Phase 1 — `tad::protocol`
 
@@ -96,6 +136,10 @@ restart by reconnecting.
 - [ ] CLI: `tadft send <peer> <file>`, `tadft transfers`, `tadft cancel`
 - [ ] Tests: chunking/manifest unit tests; resume after simulated interruption; non-ASCII filenames
       (Windows UTF-16 paths ↔ UTF-8 on the wire)
+- [ ] Cross-platform filename rules: macOS (default APFS) and Windows are case-insensitive — handle
+      `Report.txt` vs `report.txt` collisions; macOS may return names in a different Unicode
+      normalization (NFD vs NFC) — normalize names on the wire (e.g. NFC); reject names invalid on the
+      receiver (Windows reserved names/characters)
 
 **Done when:** a multi-GB file transfers between two machines, survives killing either agent mid-way,
 and the result is byte-identical.
@@ -149,6 +193,10 @@ fallback.
       blocked
 - [ ] Encryption from Phase 4 applied end-to-end on the UDP path
 - [ ] Server-side limits: per-session rate limiting, max sessions, drop unauthenticated traffic
+- [ ] Platform-specific socket options behind `tad::net` interfaces: don't-fragment / PMTU
+      (`IP_MTU_DISCOVER` on Linux, `IP_DONTFRAG` on macOS, `IP_DONTFRAGMENT` on Windows); batched I/O
+      (`sendmmsg`/`recvmmsg`) is Linux-only — optional optimization with a portable fallback
+- [ ] Local Linux environment set up (Docker on the Mac, WSL on D:, or the VPS)
 - [ ] Real-world test over a lossy/slow link (or network emulation, e.g. `tc netem` on Linux)
 
 **Done when:** transfers between two CGNAT'd clients work over UDP relay, outperform the TCP relay on a
@@ -160,8 +208,8 @@ lossy link, and fall back to TCP when UDP is blocked.
 
 - [ ] Config files (toml++) for server and agent; sensible defaults; CLI overrides
 - [ ] Structured logging, log levels, log rotation
-- [ ] Run as a service: Windows service, systemd unit on Linux
-- [ ] Proper local IPC: named pipe (Windows) / Unix domain socket (Linux) with OS access control
+- [ ] Run as a service: Windows service, systemd unit on Linux, launchd agent on macOS
+- [ ] Proper local IPC: named pipe (Windows) / Unix domain socket (Linux, macOS) with OS access control
 - [ ] Server deployment on a Linux host (packaging or container), firewall/ports documented
 - [ ] Release builds, versioning, protocol version negotiation between old/new agents
 - [ ] User docs: install, configure, common commands
@@ -173,5 +221,4 @@ lossy link, and fall back to TCP when UDP is blocked.
 - Direct P2P via NAT hole punching (impractical behind CGNAT; relay-only by decision)
 - Forward error correction (recovery is handled by resume + retransmission)
 - Multiple relays / server federation
-- macOS support
 - GUI

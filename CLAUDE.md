@@ -44,8 +44,14 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
   machine, testable with simulated loss/delay).
 - **Data recovery = resume** after disconnect or restart (persisted per-transfer chunk state). Forward
   error correction is not a goal.
-- **Multi-platform is a goal**: Windows and Linux at minimum (server most likely on Linux). Keep
-  platform-specific code isolated behind small interfaces; keep both platforms building.
+- **Multi-platform is a goal**: Windows, macOS and Linux. Keep platform-specific code isolated behind
+  small interfaces; keep every platform building.
+  - **Windows** — primary dev machine (clang-cl + MSVC STL).
+  - **macOS** — second dev machine (Apple Silicon; Apple Clang + libc++). Replaces a local WSL setup
+    (storage constraints on the Windows machine).
+  - **Linux** — covered by **CI** (GCC + libstdc++); also the server's deployment target. A local Linux
+    environment (Docker on the Mac, WSL on D:, or the VPS) is needed by Phase 6 at the latest for
+    Linux-specific socket work and `tc netem` testing.
 - **Encryption**: don't invent crypto. End-to-end encryption between agents (the relay only ever sees
   ciphertext) plus an encrypted control channel. Planned library: libsodium; Noise protocol as reference.
 - **Dependencies via vcpkg** (manifest mode, `vcpkg.json`).
@@ -96,8 +102,14 @@ Be thorough about *how C++ is done in real projects*, not just what compiles. Wh
 
 ## Environment
 
-- **OS / editor**: Windows 11, VS Code (primary dev machine). Linux is also a build target
-  (multi-platform goal): suggestions must not assume Windows-only APIs outside platform-specific modules.
+- **OS / editor**: Windows 11, VS Code (primary dev machine); macOS with VS Code (second dev machine);
+  Linux via CI. Suggestions must not assume one platform's APIs outside platform-specific modules.
+- **Toolchains per platform** (presets `windows-*`, `macos-*`, `linux-*`):
+  - Windows: clang-cl, triplet `x64-windows-static-md`, debugger `cppvsdbg`.
+  - macOS: Apple Clang (`clang`/`clang++`, libc++), triplet `arm64-osx`, debugger LLDB (CodeLLDB or
+    cpptools with `MIMode: lldb`). libc++ is stricter about transitive includes than the MSVC STL —
+    a Mac-only "unknown type" error usually means a missing `#include`.
+  - Linux (CI): GCC (`gcc`/`g++`, libstdc++), triplet `x64-linux`.
 - **Compiler**: `clang-cl` (Clang with the MSVC-compatible driver), from Visual Studio 2026 Community
   (`C:\Program Files\Microsoft Visual Studio\18\Community`). It uses the **MSVC STL and Windows SDK**,
   and MSVC-style flags (`/W4`, `/EHsc`, `/Zi`, …). Note that `if(MSVC)` is true for clang-cl in CMake.
@@ -106,8 +118,18 @@ Be thorough about *how C++ is done in real projects*, not just what compiles. Wh
   `consteval`, etc.) without clearly labeling them as "not available in C++17" and giving the C++17
   alternative.
 - **Build**: CMake + Ninja (bundled with Visual Studio), driven via `CMakePresets.json` and the
-  VS Code CMake Tools extension. Debugging uses the MSVC debugger (`cppvsdbg`). Dependencies come from
-  vcpkg (manifest mode) through the vcpkg CMake toolchain file.
+  VS Code CMake Tools extension. Dependencies come from vcpkg (manifest mode, `builtin-baseline` pinned)
+  through the vcpkg CMake toolchain file.
+- **vcpkg**: a standalone git clone per machine, located by the `VCPKG_ROOT` environment variable — *not*
+  Visual Studio's bundled copy. On Windows, if VS's "vcpkg package manager" component
+  (`Microsoft.VisualStudio.Component.Vcpkg`) is installed, **every** VS developer environment
+  (VsDevCmd/vcvars, and therefore CMake Tools with `"strategy": "external"`) **overwrites** `VCPKG_ROOT`
+  with the bundled path (`vcpkg-init.cmd`) and puts the bundled vcpkg on PATH. Fix by removing that
+  component, or override `toolchainFile` in a gitignored `CMakeUserPresets.json`. Verify via the
+  `-DCMAKE_TOOLCHAIN_FILE=` argument in the CMake Tools output (or `CMAKE_TOOLCHAIN_FILE` in
+  `CMakeCache.txt`). The toolchain path is fixed at first configure (cached): changes need a fresh configure.
+- Diagnostic gotcha: in `cmd /c "a.bat && echo %VAR%"`, `%VAR%` is expanded when the line is parsed —
+  before `a.bat` runs — so it shows the *old* value. Use a separate script or `call echo %%VAR%%`.
 - Both `CMAKE_C_COMPILER` and `CMAKE_CXX_COMPILER` must be pinned in presets (some dependencies enable C).
   If compile flags look wrong (e.g. missing `/EHsc`), suspect a stale CMake cache and reconfigure fresh.
 - clang-cl needs the MSVC developer environment (`INCLUDE`/`LIB` etc.); if builds fail with missing
