@@ -11,6 +11,6 @@
         ]
     }
   },
-  "terminal.integrated.defaultProfile.windows": "Devloper PowerShell",
+  "terminal.integrated.defaultProfile.windows": "Developer PowerShell",
   "files.trimTrailingWhitespace": true
 }
