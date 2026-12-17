@@ -60,13 +60,19 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 (crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests). Each is added
 when its phase starts; see `docs/DEPENDENCIES.md`.
 
-**Planned layout**: `libs/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
+**Planned layout**: `libs/tad/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
 (`tad::*` aliases), `apps/{server,agent,cli}`, `tests/`. Only `common` and `protocol` are created in
 Phase 0; each other library and the apps are created in the phase that needs them. The dependency table
 and rules are in `docs/PHASE.md`. In short:
 - `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` does file I/O but no network I/O,
   and must not depend on `net`.
 - `common` has no third-party dependencies; logging and config are set up in the apps.
+- **Library layout** (user's decision): headers and sources sit together in `libs/tad/<name>/`, and `libs`
+  is every library's `PUBLIC` include directory. Includes are written `#include "tad/<name>/<file>.h"`,
+  never bare or relative. One `libs/CMakeLists.txt` defines all libraries through a helper function. The
+  user rejected `libs/<name>/tad/<name>/` because of the repeated names; don't propose it again. The
+  compiler therefore doesn't block forbidden includes: a CI check and per-library tests do (see
+  `docs/PHASE.md`). The top-level `include/` and `src/` belong to the `gcd` demo and go away with it.
 
 **Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
 current phase, and tailor advice to it.

@@ -54,6 +54,32 @@ Rules:
 - `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` reads and writes files but does no
   network I/O.
 
+**Library layout** (decided 2026-12-17): each library has its own folder under `libs/tad/`, with headers
+and sources side by side:
+
+```
+libs/
+├── CMakeLists.txt          (one file defines every library)
+└── tad/
+    ├── common/
+    │   ├── byte_writer.h
+    │   └── byte_writer.cpp
+    └── protocol/
+        └── ...
+```
+
+- One `libs/CMakeLists.txt` defines all libraries through a helper function. Each library is still its own
+  CMake target.
+- `libs` is the include directory of every library, and includes always use the full path:
+  `#include "tad/common/byte_writer.h"`. Never use a bare `"byte_writer.h"` or a relative `"../common/..."`.
+- Accepted tradeoff: every library can find every header, so the compiler does **not** block forbidden
+  includes. Two things cover for it: a CI check that searches for forbidden includes, and per-library test
+  executables that link only the library under test (a call into an unlinked library fails at link time).
+- Alternatives considered:
+  - `libs/<name>/tad/<name>/`: the compiler blocks forbidden includes, but folder names are repeated.
+  - `libs/tad/<name>/include/`: includes lose the library name (`"error.h"`), so two libraries with the
+    same file name become ambiguous.
+
 ---
 
 ## Phase 0 — Foundation
@@ -79,9 +105,11 @@ Repository hygiene
 
 Project structure
 - [ ] Remove the `gcd` demo code (or keep it only until the first real library exists)
-- [ ] Skeleton for `libs/common` and `libs/protocol`, each with a `tad::*` alias and the warnings target
-      linked `PRIVATE`. The other libraries and the apps are created in the phase that needs them.
-- [ ] Per-library test executables registered with CTest
+- [ ] Skeleton for `libs/tad/common` and `libs/tad/protocol`, each with a `tad::*` alias and the warnings
+      target linked `PRIVATE`, using the layout above. The other libraries and the apps are created in the
+      phase that needs them.
+- [ ] Per-library test executables registered with CTest, each linking only the library it tests
+- [ ] CI check that fails on includes the dependency table doesn't allow (once `protocol` exists)
 
 Platforms
 - [x] Windows: builds warning-clean, tests pass
@@ -120,6 +148,9 @@ Notes:
     on PATH and was too old for the MSVC STL (`STL1000`, needs Clang 22+).
 - macOS replaces local WSL as the second dev platform (storage constraints on the Windows machine);
   Linux coverage comes from CI until a local Linux environment is needed (Phase 6).
+- 2026-12-17 — Library layout decided: `libs/tad/<name>/`, headers and sources side by side, one shared
+  `libs/CMakeLists.txt` (see "Library layout" above). The global `include/` and `src/` folders go away with
+  the `gcd` demo.
 
 ## Phase 1 — `tad::protocol`
 
@@ -146,7 +177,7 @@ Notes:
 **Goal:** agents connect to the server over TCP, register, stay alive, and list peers; the CLI talks to
 the local agent.
 
-- [ ] Create `libs/net` and `apps/{server,agent,cli}`; add Asio, CLI11 and spdlog to `vcpkg.json`
+- [ ] Create `libs/tad/net` and `apps/{server,agent,cli}`; add Asio, CLI11 and spdlog to `vcpkg.json`
 - [ ] `tad::net`: Asio `io_context` wrapper, TCP connection class with safe async lifetime
       (`std::enable_shared_from_this`), framed read/write using `tad::protocol`
 - [ ] Server: accept connections, peer registry (add/remove on connect/disconnect), heartbeat timeouts
@@ -164,7 +195,7 @@ restart by reconnecting.
 **Goal:** send a file from agent A to agent B via the server, correctly and resumably. The transfer logic
 (`tad::transfer`) must be **transport-agnostic** so Phase 6 can swap TCP for UDP.
 
-- [ ] Create `libs/transfer` and `libs/crypto` (hashing only for now); add libsodium to `vcpkg.json`, after
+- [ ] Create `libs/tad/transfer` and `libs/tad/crypto` (hashing only for now); add libsodium to `vcpkg.json`, after
       installing its build tools on macOS and in CI (see [DEPENDENCIES.md](DEPENDENCIES.md))
 - [ ] Transfer offer/accept flow between agents (relayed by server)
 - [ ] File manifest: name, size (`uint64_t`), chunk size, per-chunk hash, whole-file hash
@@ -207,7 +238,7 @@ Notes:
 **Goal:** a pure state-machine library providing reliable, ordered, flow-controlled delivery over
 datagrams, testable without sockets.
 
-- [ ] Create `libs/transport`
+- [ ] Create `libs/tad/transport`
 - [ ] API shape: feed datagrams + current time in; get datagrams to send, delivered data, and next
       timer deadline out (no sockets, no clocks, no threads inside)
 - [ ] Segmentation: payloads split into MTU-safe packets (~1200 bytes UDP payload), reassembly
