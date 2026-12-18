@@ -12,8 +12,8 @@ function(tad_add_library name)
     )
 endfunction()
 
-tad_add_library(common 
-    SOURCES byte_writer.cpp 
+tad_add_library(common
+    SOURCES byte_writer.cpp byte_reader.cpp
     DEPENDS
 )
 

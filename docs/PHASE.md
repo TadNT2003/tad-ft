@@ -126,7 +126,7 @@ Project structure
 
 `tad::common` byte helpers
 - [x] `ByteWriter`: `u8`/`u16`/`u32`/`u64` in network byte order (big-endian), with tests
-- [ ] `ByteReader`: non-owning view, `u8`/`u16`/`u32`/`u64` returning `std::optional`, bounds-checked, a failed read
+- [x] `ByteReader`: non-owning view, `u8`/`u16`/`u32`/`u64` returning `std::optional`, bounds-checked, a failed read
       leaves the position unchanged; tests including round trips with `ByteWriter`
 
 Platforms
@@ -177,6 +177,10 @@ Notes:
   decided; see [ARCHITECTURE.md](ARCHITECTURE.md). Later the same day: agents are named after the hostname;
   each user self-hosts a server, every agent on it is trusted, and received files are accepted automatically.
   Agents join with a join key from the server's config; a duplicate name is rejected.
+- 2026-12-18 — `ByteReader` (non-owning view, `std::optional` reads, private `read_big_endian` member
+  template) with 12 tests, 3 of them edge cases added in review (empty input, a view into the middle of a larger
+  buffer, round trip with `ByteWriter`). Deliberately broken variants (position never advances, little-endian,
+  off-by-one bounds check, position moved on failure, bounds check removed) are each caught. 36/36 tests pass.
 
 ## Phase 1 — Connect and register
 
