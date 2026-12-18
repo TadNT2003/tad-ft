@@ -10,10 +10,10 @@ down every uncached build. The phases are described in [PHASE.md](PHASE.md).
 | Library | Purpose | Used by | First needed | Status |
 |---|---|---|---|---|
 | GoogleTest | Unit tests | All test executables | Phase 0 | In use |
-| Asio (standalone, not Boost) | Async TCP/UDP, timers, event loop | `tad::net` | Phase 2 | Planned |
-| CLI11 | Command-line parsing | CLI; startup options for server and agent | Phase 2 | Planned |
-| spdlog (uses fmt) | Logging | Server, agent | Phase 2 | Planned |
-| libsodium | Hashing (BLAKE2b), then encryption | `tad::crypto` | Phase 3 (hashes), Phase 4 (encryption) | Planned |
+| Asio (standalone, not Boost) | Async TCP/UDP, timers, event loop | `tad::net` | Phase 1 | Planned |
+| CLI11 | Command-line parsing | CLI; startup options for server and agent | Phase 1 | Planned |
+| spdlog (uses fmt) | Logging | Server, agent | Phase 1 | Planned |
+| libsodium | Hashing (BLAKE2b), then encryption | `tad::crypto` | Phase 3 (hashes), Phase 5 (encryption) | Planned |
 | toml++ | Config files | Server, agent | Phase 7 | Planned |
 | utf8proc | Unicode normalization of filenames | `tad::transfer` | Phase 3 | Undecided |
 

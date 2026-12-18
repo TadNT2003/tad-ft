@@ -4,7 +4,7 @@ A refresher on the networking behind this project, ending with how a file actual
 Sections 1–5 are general theory, each tied back to Tad-FT. Section 6 puts them together for one file.
 
 Packet layouts and sizes here are **illustrative**: they make the arithmetic concrete, but the real formats
-get decided in Phases 1, 4 and 5. Undecided points are collected in [section 7](#7-open-design-decisions).
+get decided in Phases 1, 5 and 6. Undecided points are collected in [section 7](#7-open-design-decisions).
 
 1. [The 7 layers](#1-the-7-layers)
 2. [IP, UDP and TCP](#2-ip-udp-and-tcp)
@@ -115,7 +115,7 @@ in use", and why servers on Linux and macOS set `SO_REUSEADDR` (on Windows that 
 different and less safe).
 
 TCP doesn't notice a peer that silently vanishes (power loss, expired NAT mapping) while the connection is
-idle. Hence the application-level **heartbeats** in Phase 2.
+idle. Hence the application-level **heartbeats** in Phase 1.
 
 ### A handshake over UDP
 
@@ -159,7 +159,7 @@ Some networks also drop fragments entirely. So do the splitting yourself and sen
 A corrupted UDP datagram normally fails its checksum and gets dropped by the OS, so corruption mostly looks like
 loss.
 
-### Reliability: the parts you will build in Phase 5
+### Reliability: the parts you will build in Phase 6
 
 **Sequence numbers** let the receiver order data, spot gaps and ignore duplicates.
 
@@ -335,7 +335,9 @@ is to mix in long-term identity keys that are already known. The Noise protocol 
 
 Both use ephemeral keys (forward secrecy) and identity keys (authentication). In Tad-FT this matters because the
 **relay sits in the middle by design**. If the server hands out peers' public keys and nobody checks them, the server
-can impersonate either side. Pinning keys on first use and `tadft trust` (Phase 4) address that.
+can impersonate either side. Tad-FT accepts that risk by design: each user runs their own server, and the server
+is the trust authority (like Tailscale's coordination server). Pinning the server's key and showing fingerprints
+for manual checks (Phase 5) limit it.
 
 ### Two independent encryption layers
 
@@ -464,11 +466,12 @@ In the other direction, tracking resume state and hashes per packet would mean 9
 
 | Phase | From this document                                       |
 | ----- | -------------------------------------------------------- |
-| 1     | Byte order and shifts, framing, length limits            |
-| 2     | TCP connections, heartbeats, reconnecting                |
-| 3     | Chunks, manifest, hashes, bitmap, backpressure           |
-| 4     | Handshake, AEAD, nonces, trust                           |
-| 5     | Sequence numbers, SACK, RTO, windows, congestion control |
+| 0–1   | Byte order and shifts, framing, length limits            |
+| 1     | TCP connections, heartbeats, reconnecting                |
+| 3     | Chunks, hashes, backpressure                             |
+| 4     | Manifest, bitmap, resume                                 |
+| 5     | Handshake, AEAD, nonces, trust                           |
+| 6     | Sequence numbers, SACK, RTO, windows, congestion control |
 | 6     | NAT mappings, session ids, MTU, relaying datagrams       |
 
 ---
@@ -477,30 +480,30 @@ In the other direction, tracking resume state and hashes per packet would mean 9
 
 Not needed now, but worth keeping in mind.
 
-1. **Can plain AIMD beat the TCP relay on a lossy link? (Phases 5–6)** This is a goal of Phase 6, and AIMD alone
+1. **Can plain AIMD beat the TCP relay on a lossy link? (Phase 6)** This is a goal of Phase 6, and AIMD alone
    probably won't reach it. Its throughput is limited to roughly `1.22 × packet size / (RTT × √loss)`: about 1.8 Mbit/s
    at 1% loss and 80 ms. Over UDP the control loop spans the full A → server → B path, while the TCP relay has two
    shorter loops, each with its own lower RTT, and modern TCP is usually better than plain AIMD. Put congestion control
    behind a small interface, start with AIMD, and expect to try something less loss-sensitive, such as a BBR-style
    algorithm.
-2. **What authenticates UDP packets? (Phases 4–6)** Chunk encryption protects file data, but not transport headers.
+2. **What authenticates UDP packets? (Phases 5–6)** Chunk encryption protects file data, but not transport headers.
    Without a per-packet tag, someone could forge ACKs or close messages. The server also needs to verify session
    membership, yet it can't hold the end-to-end key. That suggests a separate agent ↔ server key for the packet tag,
    and possibly end-to-end protection of the transport header as well.
-3. **Chunk AEAD or `crypto_secretstream`? (Phase 4)** `secretstream` manages nonces for you but is strictly
+3. **Chunk AEAD or `crypto_secretstream`? (Phase 5)** `secretstream` manages nonces for you but is strictly
    sequential. AEAD per chunk allows any order, with the chunk index and transfer id as associated data, but nonces
    become your responsibility.
 4. **Should file data share the control connection? (Phase 3)** The plan currently says yes. A large chunk message then
    delays heartbeats behind it, and backpressure on file data also pauses control messages. Alternatives are a second
    TCP connection for data, or sending chunks as smaller messages.
-5. **Chunk size (Phase 3).** Smaller loses less work on interruption; larger means a smaller manifest. At 256 KiB, a
+5. **Chunk size (Phases 3–4).** Smaller loses less work on interruption; larger means a smaller manifest. At 256 KiB, a
    100 GiB file needs 12.5 MiB of hashes, which won't fit in one control message. Options are a chunk size that grows
    with file size, sending the manifest in parts, or sending each hash with its chunk.
 
 ## Further reading
 
 - RFC 9293 (TCP), RFC 768 (UDP), RFC 6298 (retransmission timeout), RFC 2018 (SACK)
-- RFC 9000 (QUIC) and **RFC 9002** (QUIC loss detection and congestion control), the closest model for Phase 5
+- RFC 9000 (QUIC) and **RFC 9002** (QUIC loss detection and congestion control), the closest model for Phase 6
 - [Noise Protocol Framework](https://noiseprotocol.org/noise.html) and the
   [libsodium documentation](https://doc.libsodium.org/)
 - [High Performance Browser Networking](https://hpbn.co/), chapters 1–3, for TCP and UDP intuition

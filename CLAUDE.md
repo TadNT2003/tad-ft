@@ -61,15 +61,28 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 - **Encryption**: don't invent crypto. End-to-end encryption between agents (the relay only ever sees
   ciphertext) plus an encrypted control channel. Planned library: libsodium; Noise protocol as reference.
 - **Dependencies via vcpkg** (manifest mode, `vcpkg.json`).
+- **Push model**: `tadft send <peer> <file>` sends a file to a chosen peer through the relay, like `scp` or
+  Taildrop. Nothing is published or announced (unlike the user's earlier course assignment, which used
+  publish/fetch).
+- **No admin CLI for the server**: it is controlled by config and observed through logs.
+- **Self-hosted trust domain**: each user runs their own server (not one shared server for everyone). Every agent
+  registered on it is trusted, like devices in a tailnet, so received files are **accepted automatically** (as
+  with `scp`) and there is no per-peer trust command. Membership control on the server is therefore the security
+  boundary.
+- **Agent name = the machine's hostname** (e.g. `DESKTOP-ABC1234`); the server **rejects a duplicate name**.
+- **Join key**: agents must present the join key from the server's config to register (plain text until Phase 5
+  encrypts the connection).
+- **Feature-based phases** (decided 2026-12-18): each phase is one end-to-end feature across server, agent and CLI;
+  libraries gain code only when a feature needs it. Roles and flows are in `docs/ARCHITECTURE.md`.
 
 **Planned libraries** (all C++17-compatible, from vcpkg): standalone Asio (networking), libsodium
 (crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests). Each is added
 when its phase starts; see `docs/DEPENDENCIES.md`.
 
 **Planned layout**: `libs/tad/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
-(`tad::*` aliases), `apps/{server,agent,cli}`, `tests/`. Only `common` and `protocol` are created in
-Phase 0; each other library and the apps are created in the phase that needs them. The dependency table
-and rules are in `docs/PHASE.md`. In short:
+(`tad::*` aliases), `apps/{server,agent,cli}`, `tests/`. Only `common` exists from
+Phase 0; `protocol`, `net` and the apps are created in Phase 1, and each other library in the phase that needs
+it. The dependency table and rules are in `docs/PHASE.md`. In short:
 - `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` does file I/O but no network I/O,
   and must not depend on `net`.
 - `common` has no third-party dependencies; logging and config are set up in the apps.
