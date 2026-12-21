@@ -32,7 +32,7 @@ TEST(ByteReader, ReadU8Successive) {
     const std::vector<std::uint8_t> sample{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
     const std::vector<std::uint8_t> expected{0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
     tad::ByteReader reader(sample.data(), sample.size());
-    for (int i = 0; i < expected.size(); i++) {
+    for (std::size_t i = 0; i < expected.size(); i++) {
         EXPECT_EQ(reader.read_u8(), expected[i]) << "at index " << i;
     }
 }

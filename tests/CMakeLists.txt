@@ -8,11 +8,6 @@
 find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
-# -- demo
-add_executable(tad_ft_tests math_utils_test.cpp)
-target_link_libraries(tad_ft_tests PRIVATE tad::core tad_ft_warnings GTest::gtest_main)
-gtest_discover_tests(tad_ft_tests)
-
 # -- common
 add_executable(tad_ft_common_tests common/byte_writer_test.cpp common/byte_reader_test.cpp)
 target_link_libraries(tad_ft_common_tests PRIVATE tad::common tad_ft_warnings GTest::gtest_main)
