@@ -10,5 +10,7 @@
             "& 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\Tools\\Launch-VsDevShell.ps1' -Arch amd64"
         ]
     }
-  }
+  },
+  "terminal.integrated.defaultProfile.windows": "Developer PowerShell",
+  "files.trimTrailingWhitespace": true
 }

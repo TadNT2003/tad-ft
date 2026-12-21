@@ -7,7 +7,7 @@ reach each other directly, such as clients behind carrier-grade NAT (CGNAT). All
 relay server. It is written in C++17 for Windows, macOS and Linux.
 
 > **Status: early development.** Tad-FT can't transfer files yet. The repository currently contains the
-> build setup, CI and a small placeholder library. See the [phase plan](docs/PHASE.md) for progress.
+> build setup, CI and the first internal library. See the [phase plan](docs/PHASE.md) for progress.
 
 ## Planned design
 
@@ -21,6 +21,11 @@ relay server. It is written in C++17 for Windows, macOS and Linux.
 tadft ──local IPC──► tadftd ◄──────► tadft-server ◄──────► tadftd ◄──local IPC── tadft
        machine A                        relay                        machine B
 ```
+
+Each user runs their own server. Every device connected to it is trusted, so a file sent with
+`tadft send <peer> <file>` is accepted automatically, as with `scp`. `tadft get <peer> <path>` works the other way
+and fetches a file from the peer, but only from the one folder the peer has chosen to share. See
+[the architecture notes](docs/ARCHITECTURE.md) for details.
 
 Planned features:
 
@@ -66,8 +71,9 @@ copy. Either remove the component or set `VCPKG_ROOT` again inside the prompt.
 
 | Path | Contents |
 |---|---|
-| `include/`, `src/` | Library and application code |
-| `tests/` | GoogleTest unit tests |
-| `docs/` | Phase plan and project notes |
+| `libs/tad/` | Internal libraries, one folder each, headers next to sources (`common` so far) |
+| `tests/` | GoogleTest unit tests, one executable per library |
+| `docs/` | Architecture, phase plan and project notes |
+| `.github/workflows/` | CI: build and test on Windows, macOS and Linux |
 | `CMakePresets.json` | Build configurations for each platform |
 | `vcpkg.json` | Dependencies and their pinned versions |

@@ -15,6 +15,12 @@ direction, and help them reason. They write all the code.
   - **`docs/` folder**: you may create and update documents and notes there (Markdown: design notes,
     explanations, decision records, progress tracking such as `docs/PHASE.md`). Docs may contain short
     illustrative snippets, but never complete source files meant to be copied into the project.
+  - **Unit test cases**: you may enhance or add cases in a test file that the user has already started.
+    **Never write tests from scratch**: the user creates each test file and writes the first few tests for
+    every new class or feature. If there are none yet, give guidance and wait. Edit only the test `.cpp`
+    files (not `tests/CMakeLists.txt` or the code under test), follow the user's style, don't rewrite or
+    delete their tests, and say which cases you added and why. If an added test exposes a bug, leave the
+    test failing and report it; the user fixes the code.
   - Any other specific non-code file the user explicitly asks you to edit (e.g. this `CLAUDE.md`).
 - A general "fix it" or "go ahead" is **not** permission to edit code: respond with guidance instead.
 - When a phase task in `docs/PHASE.md` is completed (verified by reading the code / building / running
@@ -55,12 +61,41 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 - **Encryption**: don't invent crypto. End-to-end encryption between agents (the relay only ever sees
   ciphertext) plus an encrypted control channel. Planned library: libsodium; Noise protocol as reference.
 - **Dependencies via vcpkg** (manifest mode, `vcpkg.json`).
+- **Push model**: `tadft send <peer> <file>` sends a file to a chosen peer through the relay, like `scp` or
+  Taildrop. Nothing is published or announced (unlike the user's earlier course assignment, which used
+  publish/fetch).
+- **Get from a shared folder** (decided 2026-12-21): `tadft get <peer> <path>` asks a peer for a file, like
+  `scp peer:path .`, and the peer answers with an ordinary send. A peer serves files **only from one shared folder**
+  in its config, separate from its inbox, and rejects any path that resolves outside it. No browsing or listing:
+  the requester must know the path. Being trusted doesn't widen that scope.
+- **No admin CLI for the server**: it is controlled by config and observed through logs.
+- **Self-hosted trust domain**: each user runs their own server (not one shared server for everyone). Every agent
+  registered on it is trusted, like devices in a tailnet, so received files are **accepted automatically** (as
+  with `scp`) and there is no per-peer trust command. Membership control on the server is therefore the security
+  boundary.
+- **Agent name = the machine's hostname** (e.g. `DESKTOP-ABC1234`); the server **rejects a duplicate name**.
+- **Join key**: agents must present the join key from the server's config to register (plain text until Phase 5
+  encrypts the connection).
+- **Feature-based phases** (decided 2026-12-18): each phase is one end-to-end feature across server, agent and CLI;
+  libraries gain code only when a feature needs it. Roles and flows are in `docs/ARCHITECTURE.md`.
 
 **Planned libraries** (all C++17-compatible, from vcpkg): standalone Asio (networking), libsodium
-(crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests).
+(crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests). Each is added
+when its phase starts; see `docs/DEPENDENCIES.md`.
 
-**Planned layout**: `libs/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
-(`tad::*` aliases; protocol/crypto/transport/transfer contain no I/O), `apps/{server,agent,cli}`, `tests/`.
+**Planned layout**: `libs/tad/{common,protocol,crypto,transport,transfer,net}` as separate CMake libraries
+(`tad::*` aliases), `apps/{server,agent,cli}`, `tests/`. Only `common` exists from
+Phase 0; `protocol`, `net` and the apps are created in Phase 1, and each other library in the phase that needs
+it. The dependency table and rules are in `docs/PHASE.md`. In short:
+- `common`, `protocol`, `crypto` and `transport` do no I/O. `transfer` does file I/O but no network I/O,
+  and must not depend on `net`.
+- `common` has no third-party dependencies; logging and config are set up in the apps.
+- **Library layout** (user's decision): headers and sources sit together in `libs/tad/<name>/`, and `libs`
+  is every library's `PUBLIC` include directory. Includes are written `#include "tad/<name>/<file>.h"`,
+  never bare or relative. One `libs/CMakeLists.txt` defines all libraries through a helper function. The
+  user rejected `libs/<name>/tad/<name>/` because of the repeated names; don't propose it again. The
+  compiler therefore doesn't block forbidden includes: a CI check and per-library tests do (see
+  `docs/PHASE.md`).
 
 **Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
 current phase, and tailor advice to it.
