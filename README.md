@@ -23,8 +23,9 @@ tadft ──local IPC──► tadftd ◄──────► tadft-server ◄�
 ```
 
 Each user runs their own server. Every device connected to it is trusted, so a file sent with
-`tadft send <peer> <file>` is accepted automatically, as with `scp`. See [the architecture notes](docs/ARCHITECTURE.md)
-for details.
+`tadft send <peer> <file>` is accepted automatically, as with `scp`. `tadft get <peer> <path>` works the other way
+and fetches a file from the peer, but only from the one folder the peer has chosen to share. See
+[the architecture notes](docs/ARCHITECTURE.md) for details.
 
 Planned features:
 
@@ -72,7 +73,6 @@ copy. Either remove the component or set `VCPKG_ROOT` again inside the prompt.
 |---|---|
 | `libs/tad/` | Internal libraries, one folder each, headers next to sources (`common` so far) |
 | `tests/` | GoogleTest unit tests, one executable per library |
-| `include/`, `src/` | Placeholder demo, to be removed |
 | `docs/` | Architecture, phase plan and project notes |
 | `.github/workflows/` | CI: build and test on Windows, macOS and Linux |
 | `CMakePresets.json` | Build configurations for each platform |

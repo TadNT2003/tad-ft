@@ -64,6 +64,10 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 - **Push model**: `tadft send <peer> <file>` sends a file to a chosen peer through the relay, like `scp` or
   Taildrop. Nothing is published or announced (unlike the user's earlier course assignment, which used
   publish/fetch).
+- **Get from a shared folder** (decided 2026-12-21): `tadft get <peer> <path>` asks a peer for a file, like
+  `scp peer:path .`, and the peer answers with an ordinary send. A peer serves files **only from one shared folder**
+  in its config, separate from its inbox, and rejects any path that resolves outside it. No browsing or listing:
+  the requester must know the path. Being trusted doesn't widen that scope.
 - **No admin CLI for the server**: it is controlled by config and observed through logs.
 - **Self-hosted trust domain**: each user runs their own server (not one shared server for everyone). Every agent
   registered on it is trusted, like devices in a tailnet, so received files are **accepted automatically** (as
@@ -91,7 +95,7 @@ it. The dependency table and rules are in `docs/PHASE.md`. In short:
   never bare or relative. One `libs/CMakeLists.txt` defines all libraries through a helper function. The
   user rejected `libs/<name>/tad/<name>/` because of the repeated names; don't propose it again. The
   compiler therefore doesn't block forbidden includes: a CI check and per-library tests do (see
-  `docs/PHASE.md`). The top-level `include/` and `src/` belong to the `gcd` demo and go away with it.
+  `docs/PHASE.md`).
 
 **Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
 current phase, and tailor advice to it.

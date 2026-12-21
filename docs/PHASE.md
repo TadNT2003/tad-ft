@@ -25,14 +25,15 @@ Linux environment (Docker on the Mac, WSL on D:, or the VPS) is required by Phas
 | 0 | Foundation: vcpkg, project skeleton, multi-platform builds, byte reader/writer | ⏳ In progress |
 | 1 | Connect and register: agent ↔ server connection, `tadft status` | ⬜ Not started |
 | 2 | List peers: `tadft peers` | ⬜ Not started |
-| 3 | Send a file through the relay: `tadft send <peer> <file>` | ⬜ Not started |
+| 3 | Send and get a file through the relay: `tadft send <peer> <file>`, `tadft get <peer> <path>` | ⬜ Not started |
 | 4 | Resume and robustness: interrupted transfers continue, `tadft transfers`, `tadft cancel` | ⬜ Not started |
 | 5 | Encryption: identities, authenticated server connection, end-to-end encryption | ⬜ Not started |
 | 6 | Transfers over UDP: own reliable-UDP library, UDP relay, TCP fallback | ⬜ Not started |
 | 7 | Productionize: config files, services, deployment | ⬜ Not started |
 
 Key decisions (see `CLAUDE.md` and [ARCHITECTURE.md](ARCHITECTURE.md)): relay-only data path (clients behind CGNAT),
-**push model** (`tadft send <peer> <file>`, like Taildrop or `scp`; nothing is published or announced),
+**push model** (`tadft send <peer> <file>`, like Taildrop or `scp`; nothing is published or announced) plus an
+`scp`-style **get** from the peer's shared folder (`tadft get <peer> <path>`),
 **self-hosted trust domain** (each user runs their own server; every agent on it is trusted, so received files are
 accepted automatically), agents named after the machine's hostname, no admin CLI for the server (configuration
 and logs only), own reliable UDP transport, recovery = resume after disconnect/restart,
@@ -122,7 +123,7 @@ Repository hygiene
 Project structure
 - [x] `libs/tad/common` with a `tad::common` alias and the warnings target linked `PRIVATE`, using the layout above
 - [x] Per-library test executable for `common` (`tad_ft_common_tests`, links only `tad::common`)
-- [ ] Remove the `gcd` demo code (top-level `include/`, `src/`, `tad_ft_core`, `tad_ft_app`, its tests)
+- [x] Remove the `gcd` demo code (top-level `include/`, `src/`, `tad_ft_core`, `tad_ft_app`, its tests)
 
 `tad::common` byte helpers
 - [x] `ByteWriter`: `u8`/`u16`/`u32`/`u64` in network byte order (big-endian), with tests
@@ -181,6 +182,9 @@ Notes:
   template) with 12 tests, 3 of them edge cases added in review (empty input, a view into the middle of a larger
   buffer, round trip with `ByteWriter`). Deliberately broken variants (position never advances, little-endian,
   off-by-one bounds check, position moved on failure, bounds check removed) are each caught. 36/36 tests pass.
+- 2026-12-21 — `gcd` demo removed (commit `8dc45ea`); `tad_ft_common_tests` is the only test program. A fresh clone
+  of that commit configures, builds with warnings as errors and passes 31/31 tests on Windows. Phase 0 is done once
+  CI is green on all three platforms.
 
 ## Phase 1 — Connect and register
 
@@ -239,21 +243,30 @@ reconnects by itself after a server restart.
 
 **Done when:** two agents on different machines see each other via `tadft peers`.
 
-## Phase 3 — Send a file through the relay
+## Phase 3 — Send and get a file through the relay
 
 **Goal:** `tadft send <peer> <file>` delivers a file from agent A to agent B through the server, verified,
-assuming nothing is interrupted. The transfer logic (`tad::transfer`) must be **transport-agnostic** so Phase 6
-can swap TCP for UDP.
+assuming nothing is interrupted. `tadft get <peer> <path>` does the same in the other direction: A asks B for a file
+from B's shared folder. The transfer logic (`tad::transfer`) must be **transport-agnostic** so Phase 6 can swap TCP
+for UDP.
+
+Build `send` first. `get` is a request that makes the other agent run a normal send, so it adds a request
+message, path checks and one CLI command, not a second transfer path.
 
 Libraries
 - [ ] Create `libs/tad/transfer` and `libs/tad/crypto` (hashing only for now); add libsodium to `vcpkg.json`, after
       installing its build tools on macOS and in CI (see [DEPENDENCIES.md](DEPENDENCIES.md))
 - [ ] `protocol`: `TransferOffer` (name, size as `uint64_t`, whole-file hash), `TransferAccept`/`TransferReject`,
       `Chunk`, `TransferComplete`/`TransferFailed`; every agent-to-agent message carries a transfer id
-- [ ] `protocol`: CLI ↔ agent `SendRequest` and progress/result messages
+- [ ] `protocol`: `GetRequest` (path relative to the shared folder, UTF-8, `/` as separator) and `GetReject`
+      (reason: not found, not allowed, no shared folder); the resulting `TransferOffer` carries the request's id, so
+      the requester can match it to its `get`
+- [ ] `protocol`: CLI ↔ agent `SendRequest`, `GetRequest` and progress/result messages
 - [ ] `transfer`: chunked streaming read/write (never load a whole file), whole-file hash
 - [ ] `transfer`: filename rules: reject names invalid on the receiver (path separators, `..`, Windows reserved
       names and characters); UTF-8 on the wire (Windows UTF-16 paths ↔ UTF-8)
+- [ ] `transfer`: resolve a requested path inside the shared folder; reject absolute paths, drive letters, `..`,
+      and anything that ends up outside the folder after following symlinks (see notes)
 
 Server
 - [ ] Route a message addressed to another agent; **stamp the sender** so an agent can't claim to be someone else
@@ -265,17 +278,34 @@ Agent
 - [ ] Receiver: accept automatically into an inbox folder (decided: every agent on the server is trusted); still
       reject what can't be stored (invalid name, not enough disk space); write to a temp file, verify the hash,
       atomically rename on completion; don't overwrite an existing file
+- [ ] Shared folder from the agent's options, separate from the inbox (otherwise anyone could read what others sent
+      you)
+- [ ] Serving a `get`: check the path, then send the file to the requester as a normal send; answer `GetReject`
+      otherwise; log every request (who asked for what, allowed or not)
+- [ ] Requesting a `get`: forward the CLI's request, accept the matching offer into the inbox, report progress
 - [ ] Disk I/O off the event-loop thread
 
 CLI
 - [ ] `tadft send <peer> <file>` with progress and a clear failure reason
+- [ ] `tadft get <peer> <path>`, with the same progress and failure output
 
 Tests
 - [ ] `transfer` unit tests: chunking, hashing, filename rules, non-ASCII names
-- [ ] Integration: server + 2 agents, the received file is byte-identical
+- [ ] `transfer` unit tests for path checks: `../x`, `a/../../x`, `/etc/passwd`, `C:\x`, `\\server\share`, a
+      symlink pointing out of the folder, a sibling folder whose name starts the same (`Shared` vs `SharedEvil`)
+- [ ] Integration: server + 2 agents, the received file is byte-identical, for both `send` and `get`
+- [ ] Integration: `get` of a missing file and of a path outside the shared folder both fail with a clear reason
 
-**Done when:** a multi-GB file sent to an agent on another machine arrives byte-identical, and memory use on the
-server and both agents stays flat during the transfer.
+**Done when:** a multi-GB file sent to an agent on another machine, and one fetched from it with `get`, arrive
+byte-identical, memory use on the server and both agents stays flat during the transfer, and no `get` can read a
+file outside the shared folder.
+
+Notes:
+- 2026-12-21 — `get` added (scp-style pull, decided by the user). Files are served only from one shared folder per
+  agent. Nothing is published or indexed: the requester must know the path. Browsing (`tadft ls`) is not planned.
+- Path checks: compare **path components**, not strings, since `"/Shared"` is a string prefix of `"/SharedEvil"`.
+  `std::filesystem::weakly_canonical` resolves `..` and symlinks before the comparison. The file could still be
+  swapped for a symlink between the check and the open; acceptable inside one trust domain, but worth knowing.
 
 ## Phase 4 — Resume and robustness
 
@@ -380,7 +410,8 @@ TCP when UDP is blocked.
 
 - Direct P2P via NAT hole punching (impractical behind CGNAT; relay-only by decision)
 - Forward error correction (recovery is handled by resume + retransmission)
-- Publishing or announcing files for others to fetch (push model only, by decision)
+- Publishing or announcing files for others to fetch, and browsing a peer's folder (by decision; `tadft get` from
+  the shared folder is in Phase 3)
 - Admin CLI for the server (by decision)
 - Sending whole folders (`scp -r` style)
 - Store-and-forward to offline agents (the server never stores files)

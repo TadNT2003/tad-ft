@@ -8,7 +8,8 @@ illustrative: the real ones are decided when each phase needs them.
 
 Tad-FT sends a file from one machine to another, like `scp` or Tailscale's Taildrop: the sender picks a peer and a
 file, and the file arrives in the peer's inbox folder. Nothing is published or announced in advance (**push
-model**).
+model**). Like `scp`, it also works the other way: `tadft get <peer> <path>` asks a peer for a file from its
+**shared folder**, and the peer sends it back with an ordinary send.
 
 Each user **self-hosts** their own server, much like a Tailscale network: the server and the agents registered on
 it form one trust domain. Every agent on the server is trusted, so a received file is accepted automatically, as
@@ -52,7 +53,7 @@ If the server restarts, its registry is empty until the agents reconnect, which 
 |                      |                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Role**       | Long-running process on each client machine. Does all the real work for the CLI                                                                  |
-| **Stores**     | Config (server address, join key, inbox folder); transfer state (persisted from Phase 4); identity keypair and the server's public key (Phase 5) |
+| **Stores**     | Config (server address, join key, inbox folder, shared folder); transfer state (persisted from Phase 4); identity keypair and the server's public key (Phase 5) |
 | **Talks to**   | The server (one connection it keeps open) and the local CLI (local IPC)                                                                          |
 | **Never does** | Accept connections from the network; the IPC endpoint is local only                                                                              |
 
@@ -63,6 +64,9 @@ Responsibilities:
 - **Sending**: offer the file to the target agent, stream it in chunks once accepted, report progress to the CLI.
 - **Receiving**: accept the offer automatically, write to a temporary file, verify the hash, move the file into the
   inbox. Reject only what can't be stored (invalid name, not enough disk space).
+- **Serving a get**: check that the requested path lies inside the shared folder, then send the file to the
+  requester as an ordinary send. Everything outside the shared folder is refused, even though the requester is
+  trusted.
 - Resume interrupted transfers in both roles (Phase 4).
 
 ### `tadft` — the CLI
@@ -73,8 +77,9 @@ Responsibilities:
 | **Stores**   | Nothing                                                                               |
 | **Talks to** | The local agent only. Never the server                                                |
 
-Planned commands: `status` (Phase 1), `peers` (2), `send <peer> <file>` (3), `transfers` and `cancel` (4). There
-is no `trust` command: being registered on the server is what makes a peer trusted. If the agent isn't running, the CLI says so clearly.
+Planned commands: `status` (Phase 1), `peers` (2), `send <peer> <file>` and `get <peer> <path>` (3), `transfers`
+and `cancel` (4). There is no `trust` command: being registered on the server is what makes a peer trusted. If the
+agent isn't running, the CLI says so clearly.
 
 ## Connections
 
@@ -119,6 +124,21 @@ In Phase 4, if the connection drops, B keeps a record of the chunks it has; afte
 missing ones. From Phase 5, the offer and the chunks are encrypted between A and B, so the server only sees the
 routing fields.
 
+### Getting a file (Phase 3)
+
+```
+tadft A          tadftd A                tadft-server               tadftd B
+  │ get B a.pdf     │                         │                         │
+  │────────────────►│── GetRequest(to=B) ────►│── GetRequest(from=A) ──►│  path inside shared folder?
+  │                 │                         │                         │  yes: send a.pdf to A
+  │                 │◄── Offer(from=B) ───────│◄── Offer(to=A) ─────────│  carries the request id
+  │                 │  … from here on, the "Sending a file" flow with B as sender …     │
+  │◄── done ────────│                         │                         │
+```
+
+If the path is outside the shared folder or doesn't exist, B answers `GetReject` with the reason instead, and A's CLI
+prints it. The server forwards both messages like any other agent-to-agent message, so it needs no new code.
+
 ## Where the code lives
 
 | Program          | Its own code (`apps/`)                                              | Libraries it uses                 |
@@ -137,7 +157,7 @@ parts change:
 
 | Assignment                                      | Tad-FT                                           | Why                                               |
 | ----------------------------------------------- | ------------------------------------------------ | ------------------------------------------------- |
-| Publish files, then others fetch them by name   | Send a file directly to a peer                   | Decision: push model                              |
+| Publish files, then others fetch them by name   | Send to a peer, or get a path from its shared folder | Decision: push model, plus scp-style get      |
 | Server connects to a client (for `ping`)      | Only agents open connections                     | Clients behind CGNAT can't accept connections     |
 | A new TCP connection per command                | One long-lived connection with heartbeats        | Same reason; also shows who is online             |
 | Peers transfer files directly                   | Files go through the server                      | Same reason                                       |
@@ -160,6 +180,10 @@ parts change:
   server has noticed its old connection is gone is also rejected. Its reconnect backoff keeps retrying, and it gets
   in once the heartbeat timeout removes the old entry. From Phase 5, the same identity key can mean "same machine,
   replace the old connection".
+- **Getting files (2026-12-21):** `tadft get <peer> <path>` asks a peer for a file, like `scp peer:path .`. The peer
+  serves files only from **one shared folder** in its config, separate from its inbox. Nothing is published or
+  indexed, so the requester must know the path; browsing a peer's folder isn't planned. Trust in the requester
+  doesn't widen the scope: one compromised machine should not be able to read every file on the others.
 
 ## Open questions
 
@@ -168,3 +192,7 @@ To decide in the phase listed.
 1. **Several transfers at once (Phase 3).** Probably yes, identified by transfer id. Do they share bandwidth
    fairly, or run one after another?
 2. **Name clashes in the inbox (Phase 3).** Rename the new file (`report (1).pdf`) or refuse it?
+3. **No shared folder configured (Phase 3).** Turn `get` off for that agent (every request gets "no shared folder"),
+   or use a default folder such as `~/TadFT/Shared`? Turning it off is the safer default.
+4. **Where a fetched file lands (Phase 3).** Always the inbox, or an optional local destination
+   (`tadft get <peer> <path> [dest]`)?
