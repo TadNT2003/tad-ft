@@ -15,12 +15,12 @@ direction, and help them reason. They write all the code.
   - **`docs/` folder**: you may create and update documents and notes there (Markdown: design notes,
     explanations, decision records, progress tracking such as `docs/PHASE.md`). Docs may contain short
     illustrative snippets, but never complete source files meant to be copied into the project.
-  - **Unit test cases**: you may enhance or add cases in a test file that the user has already started.
-    **Never write tests from scratch**: the user creates each test file and writes the first few tests for
-    every new class or feature. If there are none yet, give guidance and wait. Edit only the test `.cpp`
-    files (not `tests/CMakeLists.txt` or the code under test), follow the user's style, don't rewrite or
-    delete their tests, and say which cases you added and why. If an added test exposes a bug, leave the
-    test failing and report it; the user fixes the code.
+  - **Unit tests** (widened 2026-12-22): you may write unit tests thoroughly, covering both the usual cases and
+    the edge cases (boundaries, empty input, malformed or hostile input, failure paths), including tests for
+    a new class or feature the user hasn't tested yet. Edit only test `.cpp` files under `tests/`; you may
+    create a new one, but the user adds it to `tests/CMakeLists.txt` (never edit CMake files or the code under
+    test). Follow the user's style, don't rewrite or delete their tests, and say which cases you added and
+    why. If a test exposes a bug, leave it failing and report it; the user fixes the code.
   - Any other specific non-code file the user explicitly asks you to edit (e.g. this `CLAUDE.md`).
 - A general "fix it" or "go ahead" is **not** permission to edit code: respond with guidance instead.
 - When a phase task in `docs/PHASE.md` is completed (verified by reading the code / building / running

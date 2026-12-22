@@ -12,6 +12,7 @@ function(tad_add_library name)
     )
 endfunction()
 
+# Each components library
 tad_add_library(common
     SOURCES byte_writer.cpp byte_reader.cpp
     DEPENDS

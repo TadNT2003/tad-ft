@@ -195,7 +195,7 @@ Libraries
 - [ ] Create `libs/tad/protocol`, `libs/tad/net` and `apps/{server,agent,cli}`; add Asio, CLI11 and spdlog to
       `vcpkg.json`
 - [ ] CI check that fails on includes the dependency table doesn't allow
-- [ ] `common`: length-prefixed strings and raw bytes in `ByteWriter`/`ByteReader` (names need them)
+- [x] `common`: length-prefixed strings and raw bytes in `ByteWriter`/`ByteReader` (names need them)
 - [ ] `protocol`: framing for stream transports (length prefix, max frame size, partial-read handling)
 - [ ] `protocol`: message header (protocol version, message type, request id)
 - [ ] `protocol`: `Hello`/`Welcome` (register with the agent name), `Heartbeat`, `Error`
@@ -230,6 +230,13 @@ Tests
 
 **Done when:** an agent on another machine registers with the server, `tadft status` shows it connected, and it
 reconnects by itself after a server restart.
+
+Notes:
+- 2026-12-22 — `write_bytes`/`write_string` and `read_bytes`/`read_string`: `u32` length, then the data (strings are
+  UTF-8 bytes). Shared private helpers `write_length` (throws `std::length_error` above 1 MiB, before writing
+  anything) and `read_length` (checks the length against `remaining()`, restores the position on failure). The
+  1 MiB limit lives in `byte_writer.cpp` until `protocol` has code, then moves there. 63 tests pass; broken variants
+  (no position restore, off-by-one bound, string not advancing) are each caught.
 
 ## Phase 2 — List peers
 

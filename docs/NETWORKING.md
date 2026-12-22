@@ -466,7 +466,7 @@ In the other direction, tracking resume state and hashes per packet would mean 9
 
 | Phase | From this document                                       |
 | ----- | -------------------------------------------------------- |
-| 0–1   | Byte order and shifts, framing, length limits            |
+| 0–1  | Byte order and shifts, framing, length limits            |
 | 1     | TCP connections, heartbeats, reconnecting                |
 | 3     | Chunks, hashes, backpressure                             |
 | 4     | Manifest, bitmap, resume                                 |

@@ -2,6 +2,9 @@
 #include <gtest/gtest.h>
 #include <vector>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 TEST(ByteWriter, NewBufferEmpty) {
     tad::ByteWriter writer;
@@ -167,6 +170,115 @@ TEST(ByteWriter, WriteAfterClearStartsFromBeginning) {
     writer.write_u16(0x1234);
     writer.clear();
     writer.write_u8(0xAB);
+    const std::vector<std::uint8_t> expected{0xAB};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+// --- write_bytes / write_string: a u32 length, then the data
+
+TEST(ByteWriter, WriteBytesPrefixesLength) {
+    tad::ByteWriter writer;
+    writer.write_bytes({0xAA, 0xBB, 0xCC});
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x03, 0xAA, 0xBB, 0xCC};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteBytesEmptyWritesOnlyLength) {
+    tad::ByteWriter writer;
+    writer.write_bytes({});
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x00};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteBytesLengthAbove255UsesSeveralBytes) {
+    // 0x0102 bytes of data: the length must be 00 00 01 02, not just 02
+    tad::ByteWriter writer;
+    writer.write_bytes(std::vector<std::uint8_t>(0x0102, 0x5A));
+    const std::vector<std::uint8_t>& written = writer.bytes();
+    ASSERT_EQ(written.size(), 4u + 0x0102u);
+    const std::vector<std::uint8_t> length(written.begin(), written.begin() + 4);
+    const std::vector<std::uint8_t> expected_length{0x00, 0x00, 0x01, 0x02};
+    EXPECT_EQ(length, expected_length);
+    EXPECT_EQ(written.back(), 0x5A);
+}
+
+TEST(ByteWriter, WriteStringPrefixesLength) {
+    tad::ByteWriter writer;
+    writer.write_string("Hi");
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x02, 'H', 'i'};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteStringEmptyWritesOnlyLength) {
+    tad::ByteWriter writer;
+    writer.write_string("");
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x00};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteStringAcceptsStdString) {
+    tad::ByteWriter writer;
+    const std::string name = "DESKTOP-ABC1234";
+    writer.write_string(name);
+    EXPECT_EQ(writer.bytes().size(), 4u + name.size());
+}
+
+TEST(ByteWriter, WriteStringKeepsEmbeddedNullByte) {
+    // A string_view knows its length, so a '\0' inside is data, not the end
+    tad::ByteWriter writer;
+    writer.write_string(std::string_view("a\0b", 3));
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x03, 'a', 0x00, 'b'};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteStringKeepsUtf8BytesUnchanged) {
+    // "é" in UTF-8 is C3 A9: two bytes, and both have the top bit set (negative as a signed char)
+    tad::ByteWriter writer;
+    writer.write_string("\xC3\xA9");
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x00, 0x02, 0xC3, 0xA9};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteMixWithStringKeepsOrder) {
+    tad::ByteWriter writer;
+    writer.write_u16(0x0102);
+    writer.write_string("ab");
+    writer.write_bytes({0xFF});
+    writer.write_u8(0x7E);
+    const std::vector<std::uint8_t> expected{
+        0x01, 0x02,
+        0x00, 0x00, 0x00, 0x02, 'a', 'b',
+        0x00, 0x00, 0x00, 0x01, 0xFF,
+        0x7E
+    };
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+// --- size limit (currently 1 MiB, the constant in byte_writer.cpp; update these if it moves or changes)
+
+TEST(ByteWriter, WriteBytesAtLimitSucceeds) {
+    tad::ByteWriter writer;
+    writer.write_bytes(std::vector<std::uint8_t>(1048576, 0x00));
+    EXPECT_EQ(writer.bytes().size(), 4u + 1048576u);
+}
+
+TEST(ByteWriter, WriteBytesAboveLimitThrows) {
+    tad::ByteWriter writer;
+    EXPECT_THROW(writer.write_bytes(std::vector<std::uint8_t>(1048577, 0x00)), std::length_error);
+}
+
+TEST(ByteWriter, WriteStringAboveLimitThrows) {
+    tad::ByteWriter writer;
+    const std::string text(1048577, 'x');
+    EXPECT_THROW(writer.write_string(text), std::length_error);
+}
+
+TEST(ByteWriter, FailedWriteLeavesBufferUnchanged) {
+    // The check happens before anything is written, so earlier fields stay intact
+    tad::ByteWriter writer;
+    writer.write_u8(0xAB);
+    EXPECT_THROW(writer.write_bytes(std::vector<std::uint8_t>(1048577, 0x00)), std::length_error);
+    EXPECT_THROW(writer.write_string(std::string(1048577, 'x')), std::length_error);
     const std::vector<std::uint8_t> expected{0xAB};
     EXPECT_EQ(writer.bytes(), expected);
 }
