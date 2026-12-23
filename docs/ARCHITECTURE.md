@@ -99,8 +99,9 @@ All three use the same framing and message encoding from `tad::protocol`.
 tadftd A                            tadft-server
    │──── connect ──────────────────────►│
    │──── Hello("DESKTOP-ABC1234") ─────►│  add to registry
-   │◄─── Welcome ───────────────────────│
-   │──── Heartbeat (every N s) ────────►│  no heartbeat for too long → remove
+   │◄─── Welcome(ping interval) ────────│
+   │──── Ping (every N s) ─────────────►│  nothing for 3 intervals → remove
+   │◄─── PingAck ───────────────────────│  no PingAck in time → agent reconnects
 ```
 
 ### Sending a file (Phases 3–4)
@@ -118,7 +119,9 @@ tadft A        tadftd A                tadft-server               tadftd B
   │◄── done ──────│◄── Complete ────────────│                         │
 ```
 
-`Offer` carries the file name, size and whole-file hash.
+`Offer` carries the file name, size and whole-file hash. Every agent-to-agent message in these diagrams travels
+inside a relay envelope: A sends `RelayTo(peer=B, frame)`, and the server forwards `RelayFrom(peer=A, frame)`, filling
+in the sender itself (see [PROTOCOL.md](PROTOCOL.md) 7.4).
 
 In Phase 4, if the connection drops, B keeps a record of the chunks it has; after reconnecting, A sends only the
 missing ones. From Phase 5, the offer and the chunks are encrypted between A and B, so the server only sees the
@@ -136,8 +139,8 @@ tadft A          tadftd A                tadft-server               tadftd B
   │◄── done ────────│                         │                         │
 ```
 
-If the path is outside the shared folder or doesn't exist, B answers `GetReject` with the reason instead, and A's CLI
-prints it. The server forwards both messages like any other agent-to-agent message, so it needs no new code.
+If the path is outside the shared folder or doesn't exist, B answers a `Status` with the reason's code instead, and
+A's CLI prints it. The server forwards both messages like any other agent-to-agent message, so it needs no new code.
 
 ## Where the code lives
 

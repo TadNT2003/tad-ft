@@ -18,12 +18,12 @@ The role of each program and how they talk to each other is described in [ARCHIT
 Three compilers and three standard libraries: each catches portability bugs the others miss. A local
 Linux environment (Docker on the Mac, WSL on D:, or the VPS) is required by Phase 6 at the latest.
 
-**Current phase:** 0 — Foundation
+**Current phase:** 1 — Connect and register
 
 | # | Phase | Status |
 |---|---|---|
-| 0 | Foundation: vcpkg, project skeleton, multi-platform builds, byte reader/writer | ⏳ In progress |
-| 1 | Connect and register: agent ↔ server connection, `tadft status` | ⬜ Not started |
+| 0 | Foundation: vcpkg, project skeleton, multi-platform builds, byte reader/writer | ✅ Done (2026-12-23) |
+| 1 | Connect and register: agent ↔ server connection, `tadft status` | ⏳ In progress |
 | 2 | List peers: `tadft peers` | ⬜ Not started |
 | 3 | Send and get a file through the relay: `tadft send <peer> <file>`, `tadft get <peer> <path>` | ⬜ Not started |
 | 4 | Resume and robustness: interrupted transfers continue, `tadft transfers`, `tadft cancel` | ⬜ Not started |
@@ -185,6 +185,10 @@ Notes:
 - 2026-12-21 — `gcd` demo removed (commit `8dc45ea`); `tad_ft_common_tests` is the only test program. A fresh clone
   of that commit configures, builds with warnings as errors and passes 31/31 tests on Windows. Phase 0 is done once
   CI is green on all three platforms.
+- 2026-12-23 — **Phase 0 done.** Checked on Windows at commit `db31810`: configure with `windows-debug` uses the
+  vcpkg clone (`CMAKE_TOOLCHAIN_FILE` points into `VCPKG_ROOT`), the build has no warnings, and 63/63 tests pass.
+  Marked done at the user's request. macOS and CI were not re-checked here (`gh` isn't installed on this machine);
+  CI ran on PR #2 before it was merged into `main`.
 
 ## Phase 1 — Connect and register
 
@@ -197,9 +201,11 @@ Libraries
 - [ ] CI check that fails on includes the dependency table doesn't allow
 - [x] `common`: length-prefixed strings and raw bytes in `ByteWriter`/`ByteReader` (names need them)
 - [ ] `protocol`: framing for stream transports (length prefix, max frame size, partial-read handling)
-- [ ] `protocol`: message header (protocol version, message type, request id)
-- [ ] `protocol`: `Hello`/`Welcome` (register with the agent name), `Heartbeat`, `Error`
-- [ ] `protocol`: CLI ↔ agent `StatusRequest`/`StatusResponse`
+- [ ] `protocol`: frame header (length, type, flags, request id; spec in [PROTOCOL.md](PROTOCOL.md) 7.2); type ranges
+      and the per-connection range check (7.3)
+- [ ] `protocol`: `Hello`/`Welcome` (agent name, join key, protocol version), `Status` with its codes, `Ping`/`PingAck`,
+      `Goodbye` (PROTOCOL.md 7.5, 7.6)
+- [ ] `protocol`: CLI ↔ agent `IpcHello`, `AgentInfoRequest`/`AgentInfoResponse`
 - [ ] `net`: Asio `io_context` wrapper, acceptor, TCP connection class with safe async lifetime
       (`std::enable_shared_from_this`), framed read/write, timers
 
@@ -215,7 +221,7 @@ Agent
 - [ ] Connect to the configured server, send `Hello` with the name and join key, send heartbeats
 - [ ] **Reconnect with backoff** after a disconnect
 - [ ] Local IPC endpoint for the CLI (loopback TCP + token file to start, behind an interface)
-- [ ] Answer `StatusRequest`: connection state, server address, own name, last rejection reason (wrong join key,
+- [ ] Answer `AgentInfoRequest`: connection state, server address, own name, last rejection reason (wrong join key,
       name in use)
 - [ ] Logging (spdlog)
 
@@ -237,6 +243,18 @@ Notes:
   anything) and `read_length` (checks the length against `remaining()`, restores the position on failure). The
   1 MiB limit lives in `byte_writer.cpp` until `protocol` has code, then moves there. 63 tests pass; broken variants
   (no position restore, off-by-one bound, string not advancing) are each caught.
+- 2026-12-23 — Frame layout decided (spec in [PROTOCOL.md](PROTOCOL.md) 7.2): 7-byte header `u24` length, `u8` type,
+  `u8` flags, `u16` request id; the length counts only the payload; payload at most 1 MiB, fixed; unknown flag bits
+  ignored during development. Consequence for code: the 1 MiB limit belongs to the **frame** (the whole payload), so
+  a field-level check in `ByteWriter` alone can't enforce it.
+- 2026-12-23 — Message types decided (PROTOCOL.md 7.3–7.6): `u8` types in ranges by reader (connection basics,
+  handshake, agent ↔ server, agent ↔ agent, CLI ↔ agent), each connection accepting only its ranges; a relay envelope
+  (`RelayTo`/`RelayFrom`) instead of translating request ids; one generic `Status` reply with grouped `u16` codes,
+  which replaces `Error`, `TransferReject` and `GetReject`; heartbeat as `Ping`/`PingAck`; `Goodbye` kept for now.
+  The CLI pair became `AgentInfoRequest`/`AgentInfoResponse` so it doesn't clash with `Status`. The protocol version
+  travels in `Hello`/`IpcHello`, not in the frame header.
+- 2026-12-23 — [FLOWS.md](FLOWS.md) written: registration, `tadft status` and `tadft peers` step by step with their
+  failure cases; 32 proposals (P1–P32: timeouts, close rules, backoff, IPC file, new status codes) wait for a decision.
 
 ## Phase 2 — List peers
 
@@ -263,11 +281,13 @@ message, path checks and one CLI command, not a second transfer path.
 Libraries
 - [ ] Create `libs/tad/transfer` and `libs/tad/crypto` (hashing only for now); add libsodium to `vcpkg.json`, after
       installing its build tools on macOS and in CI (see [DEPENDENCIES.md](DEPENDENCIES.md))
-- [ ] `protocol`: `TransferOffer` (name, size as `uint64_t`, whole-file hash), `TransferAccept`/`TransferReject`,
+- [ ] `protocol`: relay envelope `RelayTo`/`RelayFrom` (PROTOCOL.md 7.4)
+- [ ] `protocol`: `TransferOffer` (name, size as `uint64_t`, whole-file hash), `TransferAccept` (a refusal is a
+      `Status` with a 300-range code),
       `Chunk`, `TransferComplete`/`TransferFailed`; every agent-to-agent message carries a transfer id
-- [ ] `protocol`: `GetRequest` (path relative to the shared folder, UTF-8, `/` as separator) and `GetReject`
-      (reason: not found, not allowed, no shared folder); the resulting `TransferOffer` carries the request's id, so
-      the requester can match it to its `get`
+- [ ] `protocol`: `GetRequest` (path relative to the shared folder, UTF-8, `/` as separator); a refusal is a `Status`
+      (not found, outside the shared folder, no shared folder); the resulting `TransferOffer` carries the request's
+      id, so the requester can match it to its `get`
 - [ ] `protocol`: CLI ↔ agent `SendRequest`, `GetRequest` and progress/result messages
 - [ ] `transfer`: chunked streaming read/write (never load a whole file), whole-file hash
 - [ ] `transfer`: filename rules: reject names invalid on the receiver (path separators, `..`, Windows reserved
@@ -276,7 +296,8 @@ Libraries
       and anything that ends up outside the folder after following symlinks (see notes)
 
 Server
-- [ ] Route a message addressed to another agent; **stamp the sender** so an agent can't claim to be someone else
+- [ ] Route a `RelayTo` as a `RelayFrom`; **stamp the sender** from the registry (never from the message) so an agent
+      can't claim to be someone else
 - [ ] Reply with an error when the target agent isn't connected
 - [ ] Backpressure: stop reading from A while the queue towards B is full (see NETWORKING.md section 6)
 
@@ -287,8 +308,8 @@ Agent
       atomically rename on completion; don't overwrite an existing file
 - [ ] Shared folder from the agent's options, separate from the inbox (otherwise anyone could read what others sent
       you)
-- [ ] Serving a `get`: check the path, then send the file to the requester as a normal send; answer `GetReject`
-      otherwise; log every request (who asked for what, allowed or not)
+- [ ] Serving a `get`: check the path, then send the file to the requester as a normal send; answer a `Status`
+      with the reason otherwise; log every request (who asked for what, allowed or not)
 - [ ] Requesting a `get`: forward the CLI's request, accept the matching offer into the inbox, report progress
 - [ ] Disk I/O off the event-loop thread
 
