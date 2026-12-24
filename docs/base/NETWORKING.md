@@ -39,7 +39,7 @@ header:
    layer 2      layer 3   layer 4   our own layer 4 part     layers 5-7
 ```
 
-The library split in [PHASE.md](PHASE.md) follows the same idea. `tad::transport` moves bytes without knowing
+The library split in [PHASE.md](../PHASE.md) follows the same idea. `tad::transport` moves bytes without knowing
 they are a file, and `tad::transfer` handles chunks without knowing whether TCP or UDP carries them.
 
 ---

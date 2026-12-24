@@ -1,7 +1,7 @@
 # Tad-FT — Architecture
 
 What each program does, what it stores, and how the programs talk to each other. The staged plan is in
-[PHASE.md](PHASE.md); the networking background is in [NETWORKING.md](NETWORKING.md). Message names below are
+[PHASE.md](../PHASE.md); the networking background is in [NETWORKING.md](../base/NETWORKING.md). Message names below are
 illustrative: the real ones are decided when each phase needs them.
 
 ## Overview
@@ -150,7 +150,7 @@ A's CLI prints it. The server forwards both messages like any other agent-to-age
 | `tadftd`       | Connection manager, transfer coordination, IPC endpoint, agent config | all six                           |
 | `tadft`        | Argument parsing (CLI11), output formatting                           | `net`, `protocol`             |
 
-The libraries and their rules are listed in [PHASE.md](PHASE.md) ("Internal libraries"). Shared logic goes into a
+The libraries and their rules are listed in [PHASE.md](../PHASE.md) ("Internal libraries"). Shared logic goes into a
 library; anything only one program needs stays in that program.
 
 ## Compared with the course assignment
@@ -185,8 +185,11 @@ parts change:
   replace the old connection".
 - **Getting files (2026-12-21):** `tadft get <peer> <path>` asks a peer for a file, like `scp peer:path .`. The peer
   serves files only from **one shared folder** in its config, separate from its inbox. Nothing is published or
-  indexed, so the requester must know the path; browsing a peer's folder isn't planned. Trust in the requester
+  indexed on the server. Trust in the requester
   doesn't widen the scope: one compromised machine should not be able to read every file on the others.
+- **Listing shared files (2026-12-24):** a peer's status includes the files in its shared folder. This replaces the
+  part of the 2026-12-21 decision that ruled out browsing. Only the shared folder is visible, never the inbox or
+  anything else. `Ping` stays empty, so the list doesn't travel with the heartbeat.
 
 ## Open questions
 
@@ -199,3 +202,7 @@ To decide in the phase listed.
    or use a default folder such as `~/TadFT/Shared`? Turning it off is the safer default.
 4. **Where a fetched file lands (Phase 3).** Always the inbox, or an optional local destination
    (`tadft get <peer> <path> [dest]`)?
+5. **How shared files are listed (Phase 3).** Suggestion: ask the peer when the user asks, through the relay, with a
+   command for one peer. The list is then always current, and the server can't read it once Phase 5 encrypts
+   agent-to-agent messages. It needs the relay envelope, hence Phase 3 rather than Phase 2. Also to decide: one
+   folder level at a time or everything at once, which details per file, and what to do with a list above 1 MiB.

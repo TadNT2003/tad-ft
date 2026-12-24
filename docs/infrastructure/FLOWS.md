@@ -15,7 +15,7 @@ starts.
   [section 8](#8-decisions-to-make) to be accepted, changed or rejected.
 - **open**: no proposal yet.
 
-Request ids in the diagrams are illustrative. The rules for choosing them are still open
+Request ids in the diagrams are illustrative: a response carries its request's id
 ([PROTOCOL.md](PROTOCOL.md) 7.7).
 
 1. [Method](#1-method)
@@ -82,10 +82,10 @@ These apply to every connection: agent ↔ server and CLI ↔ agent.
 | Case | Detected by | Handling | Code | Label |
 |---|---|---|---|---|
 | Part of a header or payload, then the connection closes | Reader: end of stream with bytes still buffered | Discard the partial frame; the connection is lost | — | decided (7.2) |
-| `length` > 1 MiB | Reader, right after the 7-byte header | Send `Status` 5 (best effort), then close. The next frame boundary is unknown, so the connection can't continue | 5 | proposed (P1) |
-| Type outside the connection's accepted ranges (including `0x00`) | Range check, before the payload is parsed | Send `Status` 3, then close. A correct peer never does this, so it's a bug or an attack | 3 | proposed (P2) |
-| Type inside an accepted range, but not defined | Decoder | Send `Status` 1 and **continue**: the frame boundary is intact, and the sender may be a newer version | 1 | proposed (P3) |
-| Payload doesn't decode | Decoder | Send `Status` 2, then close | 2 | proposed (P4) |
+| `length` > 1 MiB | Reader, right after the 7-byte header | Send `Status` 5 (best effort), then close. The next frame boundary is unknown, so the connection can't continue | 5 | decided (P1) |
+| Type outside the connection's accepted ranges (including `0x00`) | Range check, before the payload is parsed | Send `Status` 3, then close. A correct peer never does this, so it's a bug or an attack | 3 | decided (P2) |
+| Type inside an accepted range, but not defined | Decoder | Send `Status` 1, then close. A frame can only be processed if its type is defined | 1 | decided (P3) |
+| Payload doesn't decode, or has bytes left over after its last field | Decoder | Send `Status` 2, then close | 2 | decided (P4) |
 | Unknown flag bits | — | Ignore them | — | decided (7.2) |
 | A frame has started, but the rest trickles in (one byte per minute) | Per-frame deadline: once a frame's first byte has arrived, the whole frame must arrive within 30 s | Close | — | proposed (P5) |
 
@@ -99,7 +99,7 @@ holds more than one frame (at most 1,048,583 bytes) plus one read.
 | A response whose request id matches no pending request (it arrived after its timeout, or it's bogus) | Requester's table of pending requests | Drop it, log at debug level, **never answer it**. Answering a response with a `Status` could start an endless exchange of errors between two programs | — | proposed (P6) |
 | A response of the wrong type for its request (`Ping` answered with `Welcome`) | Requester | Handle as a malformed payload (P4) | 2 | proposed (P7) |
 | No response within the timeout | Requester's timer | Fail the request. On agent → server: 10 s for `Hello`, 5 s for other requests. On CLI → agent: 10 s | — | proposed (P8) |
-| A request id that is already pending is used again | Receiver | Depends on the request-id rules | — | open (7.7) |
+| A request id that is already pending is used again | — | The receiver doesn't check: it answers each request with the id it came with. Avoiding this is the requester's job | — | decided (7.7) |
 | `Status` arrives as the answer to any request | — | Always valid, whatever the request was | — | decided (7.5) |
 
 **Timeouts nest.** When one program waits on another that is itself waiting (CLI → agent → server), the outer timeout
@@ -192,6 +192,7 @@ The CLI side needs no state machine of its own: it sends one request, waits for 
 ```
 tadftd                                             tadft-server
   │──── TCP connect ──────────────────────────────►│  state AWAIT_HELLO, 10 s deadline starts
+  │──── magic "TADF" ─────────────────────────────►│  wrong bytes: close
   │──── Hello(id 1, version 1, name, join_key) ───►│  check version, key, name; add to registry
   │◄─── Welcome(id 1, version 1, ping 15 s) ───────│  state REGISTERED
   │                                                 │
@@ -204,7 +205,8 @@ tadftd                                             tadft-server
 
 ### 3.2 Server: checking a `Hello`
 
-The server checks in this order and stops at the first failure (P13):
+The magic value comes first: if it's wrong, the server closes the connection without a `Status` (decided,
+[PROTOCOL.md](PROTOCOL.md) 7.8). Then the server checks in this order and stops at the first failure (P13):
 
 1. The frame type is `Hello` (state `AWAIT_HELLO`), otherwise `Status` 3.
 2. The payload decodes, otherwise `Status` 2.
@@ -239,7 +241,7 @@ running the `io_context` this holds automatically; with several threads it needs
 | `Status` 101 (name in use) | answer | back off and retry; gets in once the server drops the old entry | not connected: name already in use | decided (ARCHITECTURE.md) |
 | `Status` 103 (invalid name) | answer | log, retry at the longest interval | not connected: the server rejected this machine's name | proposed (P15, P18) |
 | Any other `Status` | answer | log, back off | not connected, with the code's message | proposed |
-| `Welcome` with `version` ≠ 1 | check | protocol error: close, back off | not connected: protocol error | proposed (P4) |
+| `Welcome` with `version` ≠ 1 | check | protocol error: close, back off | not connected: protocol error | decided (P4) |
 | `Welcome.ping_interval_s` outside 5–300 s | check | handle as malformed (P4) | not connected: protocol error | proposed (P19) |
 | Connection lost while `REGISTERED` | end of stream, reset | back off (from the first step) | connecting | decided |
 | No `PingAck` within one ping interval | timer | close, back off | connecting | proposed (P20) |
@@ -264,9 +266,10 @@ never. `system_clock` is only for timestamps shown to people.
 | Case | Detected by | Handling | Code | Label |
 |---|---|---|---|---|
 | A connection never sends `Hello` | 10 s deadline | close (no `Status`: nothing has shown it speaks Tad-FT) | — | proposed (P12) |
-| First frame isn't `Hello` | state machine | `Status`, close | 3 | proposed (P2) |
+| The connection doesn't start with `TADF` | magic check | close, log at debug level | — | decided (PROTOCOL.md 7.8) |
+| First frame isn't `Hello` | state machine | `Status`, close | 3 | decided (P2) |
 | `Hello` fails a check | 3.2 | `Status`, close (P11) | 2, 4, 100, 103, 101 | proposed (P13) |
-| A second `Hello` on a registered connection | state machine | `Status`, close; the registry entry is removed | 3 | proposed (P2) |
+| A second `Hello` on a registered connection | state machine | `Status`, close; the registry entry is removed | 3 | decided (P2) |
 | Two agents with the same name connect at the same moment | registry | the first one wins, the second gets `Status` 101 | 101 | decided |
 | Nothing received from a registered agent for 3 ping intervals | timer | close, remove, log "timed out" | — | decided (7.6) |
 | `Goodbye` from an agent | reader | remove the entry **immediately**, log "left", so a restarted agent can register again at once | — | proposed (P22) |
@@ -312,6 +315,7 @@ named pipe or Unix socket replaces this in Phase 7.
 tadft                                         tadftd
   │ read port and token from the file           │
   │──── TCP connect 127.0.0.1:port ───────────►│  state AWAIT_IPC_HELLO, 5 s deadline
+  │──── magic "TADF" ─────────────────────────►│  wrong bytes: close
   │──── IpcHello(id 1, version 1, token) ─────►│  check version, token
   │◄─── Status(id 1, OK) ──────────────────────│  state AUTHENTICATED
   │──── AgentInfoRequest(id 2) ───────────────►│  answer from memory at once
@@ -330,7 +334,7 @@ While the agent is reconnecting, `tadft status` still answers at once, which is 
 | File unreadable (permissions) | file open | can't read `<path>`: run `tadft` as the user that runs the agent | 2 | proposed |
 | File malformed | parsing | the agent's file `<path>` is damaged; restart the agent | 2 | proposed |
 | Connect refused (the file is stale: the agent crashed and didn't delete it) | connect error | the agent isn't running | 2 | decided (PHASE.md) |
-| Another program now uses that port (stale file, port reused) | timeout, or the reply isn't a valid frame | the agent isn't responding | 2 | proposed. A magic value at connection start would detect this at once (7.7) |
+| Another program now uses that port (stale file, port reused) | timeout, or the reply isn't a valid frame | the agent isn't responding | 2 | proposed. A reply that isn't Tad-FT usually fails the length check at once; a silent program needs the timeout |
 | `Status` 102 (wrong token: the agent restarted between reading the file and connecting) | answer | the agent rejected the CLI; try again | 2 | proposed |
 | `Status` 4 (the CLI was updated, the agent wasn't, or the other way round) | answer | the CLI and the agent are different versions; restart the agent | 2 | proposed |
 | No answer within 10 s | timer | the agent isn't responding | 2 | proposed (P8) |
@@ -346,7 +350,8 @@ then tell "the agent is down" from "the send was refused".
 | Case | Detected by | Handling | Code | Label |
 |---|---|---|---|---|
 | No `IpcHello` within 5 s | deadline | close | — | proposed (P24) |
-| First frame isn't `IpcHello` | state machine | `Status`, close | 3 | proposed (P2) |
+| The connection doesn't start with `TADF` | magic check | close, log at debug level | — | decided (PROTOCOL.md 7.8) |
+| First frame isn't `IpcHello` | state machine | `Status`, close | 3 | decided (P2) |
 | Wrong token | constant-time comparison | `Status`, close, log a warning (never the token) | 102 | proposed (P14) |
 | Unsupported version | check | `Status`, close | 4 | proposed |
 | The CLI closes before reading the answer | write error | close quietly | — | decided |
@@ -423,11 +428,11 @@ The CLI side has all the cases of 4.3 (the agent not running, wrong token, …).
 | The agent isn't registered (`state` 0 or 1) | agent | answer at once, without asking the server | 104 | the agent isn't connected to the server: `<last failure>` | proposed (P31) |
 | The server doesn't answer within 5 s | agent's timer | answer the CLI | 7 | the server didn't answer | proposed (P8, P31) |
 | The server connection drops while the request is pending | agent | answer the CLI; reconnect as usual | 104 | the agent lost its connection to the server | proposed (P31) |
-| `PeerListResponse` malformed | agent's decoder | `Status` 2 to the server, close the server connection, reconnect; answer the CLI | 6 | the server sent an invalid reply | proposed (P4) |
+| `PeerListResponse` malformed | agent's decoder | `Status` 2 to the server, close the server connection, reconnect; answer the CLI | 6 | the server sent an invalid reply | decided (P4) |
 | `count` larger than the payload can hold | decoder, **before** allocating | malformed (see below) | 2 | — | proposed (P30) |
 | The CLI closes before the answer arrives | write error, or the CLI connection is gone | drop the server's late answer | — | — | proposed (P6, P32) |
 | Two `tadft peers` at the same time | — | two server requests with different ids, each answer goes to its own CLI | — | — | decided |
-| `PeerListRequest` before `Welcome` | server's state machine | `Status`, close | 3 | — | proposed (P2) |
+| `PeerListRequest` before `Welcome` | server's state machine | `Status`, close | 3 | — | decided (P2) |
 | An agent joins or leaves just after the answer | — | none: the list is a snapshot | — | — | decided |
 
 **Never trust a count from the wire.** A decoder that calls `peers.reserve(count)` with `count` = 4,294,967,295 asks
@@ -445,6 +450,10 @@ checks its own lengths.
 
 To be turned into full tables when Phase 3 starts. Every agent-to-agent message travels in a relay envelope
 ([PROTOCOL.md](PROTOCOL.md) 7.4).
+
+**Errors inside an envelope** (P33, decided 2026-12-24). The closing rules of 2.1 are for a connection's own frames. If B
+closed its server connection because A sent it a bad inner frame, A could knock B offline whenever it liked. B
+drops the inner frame and answers A with a `Status` through the relay instead. It never answers a bad `Status`.
 
 ### 6.1 `tadft send <peer> <file>`
 
@@ -508,6 +517,13 @@ Cases to work out:
 - **The same file requested twice** at the same time: two separate transfers, or the second one joins the first?
   Open.
 
+### 6.3 Listing a peer's shared files
+
+Decided 2026-12-24: a peer's status includes the files in its shared folder. The command, the messages and the flow
+are open ([ARCHITECTURE.md](ARCHITECTURE.md), open question 5). Cases to work out: the peer isn't connected; it has
+no shared folder, or an empty one; the list doesn't fit in one frame; a symlink points out of the folder (don't list
+what `get` would refuse); a listed file is gone by the time it's requested.
+
 ---
 
 ## 7. Phase 4 outline: resume, `tadft transfers`, `tadft cancel`
@@ -532,17 +548,17 @@ Cases to work out:
 
 ## 8. Decisions to make
 
-Accept, change or reject each one. Accepted proposals then move into [PROTOCOL.md](PROTOCOL.md) (the wire-format
+Accept, change or reject each one. ✅ marks the ones decided on 2026-12-24. Accepted proposals then move into [PROTOCOL.md](PROTOCOL.md) (the wire-format
 ones) or stay here as decided behaviour.
 
 ### Shared rules
 
 | # | Proposal | Section |
 |---|---|---|
-| P1 | `length` above 1 MiB: `Status` 5 (best effort), then close | 2.1 |
-| P2 | Type not accepted on the connection or in its current state: `Status` 3, then close | 2.1, 2.4 |
-| P3 | Type undefined but inside an accepted range: `Status` 1, the connection continues | 2.1 |
-| P4 | Payload doesn't decode: `Status` 2, then close | 2.1 |
+| P1 ✅ | `length` above 1 MiB: `Status` 5 (best effort), then close | 2.1 |
+| P2 ✅ | Type not accepted on the connection or in its current state: `Status` 3, then close | 2.1, 2.4 |
+| P3 ✅ | Type undefined but inside an accepted range: `Status` 1, then close (changed: the proposal was to continue) | 2.1 |
+| P4 ✅ | Payload doesn't decode, or has bytes left over: `Status` 2, then close | 2.1 |
 | P5 | Once a frame has started, it must be complete within 30 s, otherwise close | 2.1 |
 | P6 | A response with no pending request is dropped and never answered | 2.2 |
 | P7 | A response of the wrong type for its request counts as malformed | 2.2 |
@@ -587,8 +603,12 @@ ones) or stay here as decided behaviour.
 | P31 | New codes 7 `TIMEOUT` and 104 `NOT_REGISTERED` | 5.3 |
 | P32 | A server answer that arrives after its CLI has gone is dropped | 5.3 |
 
+### Phase 3
+
+| # | Proposal | Section |
+|---|---|---|
+| P33 ✅ | An error in a frame inside a relay envelope never closes the receiver's server connection: drop the frame, answer the sender with a `Status` through the relay | 6 |
+
 ### Already open elsewhere, and needed by these flows
 
-- **Request-id rules** ([PROTOCOL.md](PROTOCOL.md) 7.7): every diagram above depends on them.
-- **Magic value at connection start** (7.7): would let the CLI detect a stale port file at once (4.3).
-- **Trailing bytes in a payload** (7.7): affects P4, which says what "doesn't decode" means.
+- **Listing a peer's shared files** ([ARCHITECTURE.md](ARCHITECTURE.md), open question 5).

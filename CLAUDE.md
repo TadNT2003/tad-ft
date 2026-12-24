@@ -66,8 +66,9 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
   publish/fetch).
 - **Get from a shared folder** (decided 2026-12-21): `tadft get <peer> <path>` asks a peer for a file, like
   `scp peer:path .`, and the peer answers with an ordinary send. A peer serves files **only from one shared folder**
-  in its config, separate from its inbox, and rejects any path that resolves outside it. No browsing or listing:
-  the requester must know the path. Being trusted doesn't widen that scope.
+  in its config, separate from its inbox, and rejects any path that resolves outside it. A peer's
+  shared folder **can be listed** (decided 2026-12-24, replacing "no browsing"; design open, Phase 3). Being trusted
+  doesn't widen that scope.
 - **No admin CLI for the server**: it is controlled by config and observed through logs.
 - **Self-hosted trust domain**: each user runs their own server (not one shared server for everyone). Every agent
   registered on it is trusted, like devices in a tailnet, so received files are **accepted automatically** (as
@@ -77,7 +78,11 @@ has solid networking knowledge; the C++ implementation is also a vehicle for lea
 - **Join key**: agents must present the join key from the server's config to register (plain text until Phase 5
   encrypts the connection).
 - **Feature-based phases** (decided 2026-12-18): each phase is one end-to-end feature across server, agent and CLI;
-  libraries gain code only when a feature needs it. Roles and flows are in `docs/ARCHITECTURE.md`.
+  libraries gain code only when a feature needs it. Roles and flows are in
+  `docs/infrastructure/ARCHITECTURE.md`.
+- **Own wire protocol**: specified in `docs/infrastructure/PROTOCOL.md` (section 7), with the failure cases of every
+  command in `docs/infrastructure/FLOWS.md`. The user makes the design decisions; you write them down there. Never
+  mark a proposal as decided until the user accepts it.
 
 **Planned libraries** (all C++17-compatible, from vcpkg): standalone Asio (networking), libsodium
 (crypto), CLI11 (CLI parsing), spdlog/fmt (logging), toml++ (config), GoogleTest (tests). Each is added
@@ -96,6 +101,11 @@ it. The dependency table and rules are in `docs/PHASE.md`. In short:
   user rejected `libs/<name>/tad/<name>/` because of the repeated names; don't propose it again. The
   compiler therefore doesn't block forbidden includes: a CI check and per-library tests do (see
   `docs/PHASE.md`).
+
+**Docs layout** (organized by the user):
+- `docs/`: `PHASE.md` (plan and progress), `DEPENDENCIES.md`, `DRAFT.md` (the user's own notes; don't edit).
+- `docs/infrastructure/`: Tad-FT's design: `ARCHITECTURE.md`, `PROTOCOL.md`, `FLOWS.md`.
+- `docs/base/`: background knowledge: `NETWORKING.md`, `SFTP.md`.
 
 **Progress tracking**: `docs/PHASE.md` holds the staged plan and checklists. Check it to know the
 current phase, and tailor advice to it.

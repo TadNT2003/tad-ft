@@ -5,7 +5,7 @@ end: it **builds on all platforms, runs, and is covered by tests**. Within a pha
 (libraries, then server, agent and CLI), and a library only gains code when a feature needs it. Tick items as they are
 done; add short notes under a phase when a decision is made or something non-obvious is learned.
 
-The role of each program and how they talk to each other is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+The role of each program and how they talk to each other is described in [ARCHITECTURE.md](infrastructure/ARCHITECTURE.md).
 
 **Platforms**
 
@@ -31,7 +31,7 @@ Linux environment (Docker on the Mac, WSL on D:, or the VPS) is required by Phas
 | 6 | Transfers over UDP: own reliable-UDP library, UDP relay, TCP fallback | ⬜ Not started |
 | 7 | Productionize: config files, services, deployment | ⬜ Not started |
 
-Key decisions (see `CLAUDE.md` and [ARCHITECTURE.md](ARCHITECTURE.md)): relay-only data path (clients behind CGNAT),
+Key decisions (see `CLAUDE.md` and [ARCHITECTURE.md](infrastructure/ARCHITECTURE.md)): relay-only data path (clients behind CGNAT),
 **push model** (`tadft send <peer> <file>`, like Taildrop or `scp`; nothing is published or announced) plus an
 `scp`-style **get** from the peer's shared folder (`tadft get <peer> <path>`),
 **self-hosted trust domain** (each user runs their own server; every agent on it is trusted, so received files are
@@ -175,7 +175,7 @@ Notes:
   caught (commit `a62b944`).
 - 2026-12-18 — Plan restructured from library-based phases to feature-based phases (old Phase 1
   `tad::protocol` is spread over the features that need each message). Push model and "no server CLI"
-  decided; see [ARCHITECTURE.md](ARCHITECTURE.md). Later the same day: agents are named after the hostname;
+  decided; see [ARCHITECTURE.md](infrastructure/ARCHITECTURE.md). Later the same day: agents are named after the hostname;
   each user self-hosts a server, every agent on it is trusted, and received files are accepted automatically.
   Agents join with a join key from the server's config; a duplicate name is rejected.
 - 2026-12-18 — `ByteReader` (non-owning view, `std::optional` reads, private `read_big_endian` member
@@ -200,8 +200,8 @@ Libraries
       `vcpkg.json`
 - [ ] CI check that fails on includes the dependency table doesn't allow
 - [x] `common`: length-prefixed strings and raw bytes in `ByteWriter`/`ByteReader` (names need them)
-- [ ] `protocol`: framing for stream transports (length prefix, max frame size, partial-read handling)
-- [ ] `protocol`: frame header (length, type, flags, request id; spec in [PROTOCOL.md](PROTOCOL.md) 7.2); type ranges
+- [ ] `protocol`: framing for stream transports (magic value, length prefix, max frame size, partial-read handling)
+- [ ] `protocol`: frame header (length, type, flags, request id; spec in [PROTOCOL.md](infrastructure/PROTOCOL.md) 7.2); type ranges
       and the per-connection range check (7.3)
 - [ ] `protocol`: `Hello`/`Welcome` (agent name, join key, protocol version), `Status` with its codes, `Ping`/`PingAck`,
       `Goodbye` (PROTOCOL.md 7.5, 7.6)
@@ -243,7 +243,7 @@ Notes:
   anything) and `read_length` (checks the length against `remaining()`, restores the position on failure). The
   1 MiB limit lives in `byte_writer.cpp` until `protocol` has code, then moves there. 63 tests pass; broken variants
   (no position restore, off-by-one bound, string not advancing) are each caught.
-- 2026-12-23 — Frame layout decided (spec in [PROTOCOL.md](PROTOCOL.md) 7.2): 7-byte header `u24` length, `u8` type,
+- 2026-12-23 — Frame layout decided (spec in [PROTOCOL.md](infrastructure/PROTOCOL.md) 7.2): 7-byte header `u24` length, `u8` type,
   `u8` flags, `u16` request id; the length counts only the payload; payload at most 1 MiB, fixed; unknown flag bits
   ignored during development. Consequence for code: the 1 MiB limit belongs to the **frame** (the whole payload), so
   a field-level check in `ByteWriter` alone can't enforce it.
@@ -253,8 +253,15 @@ Notes:
   which replaces `Error`, `TransferReject` and `GetReject`; heartbeat as `Ping`/`PingAck`; `Goodbye` kept for now.
   The CLI pair became `AgentInfoRequest`/`AgentInfoResponse` so it doesn't clash with `Status`. The protocol version
   travels in `Hello`/`IpcHello`, not in the frame header.
-- 2026-12-23 — [FLOWS.md](FLOWS.md) written: registration, `tadft status` and `tadft peers` step by step with their
+- 2026-12-23 — [FLOWS.md](infrastructure/FLOWS.md) written: registration, `tadft status` and `tadft peers` step by step with their
   failure cases; 32 proposals (P1–P32: timeouts, close rules, backoff, IPC file, new status codes) wait for a decision.
+- 2026-12-24 — Request ids and closing rules decided (PROTOCOL.md 7.7): a response carries its request's id, no
+  odd/even rule, 0 is an ordinary id; every protocol error (P1–P4, unsupported version) gets a `Status`, then the
+  connection closes; bytes left over in a payload are `MALFORMED`. Still open for Phase 1: PROTOCOL.md 7.9.
+- 2026-12-24 — Frame layer fully specified. Every connection starts with the magic value `TADF`, sent by the opening
+  side (PROTOCOL.md 7.8); a request id is reused only after its response; the server doesn't answer a successful
+  `RelayTo`; a bad frame inside an envelope never closes the receiver's server connection (P33).
+- 2026-12-24 — Docs reorganized by the user: background in `docs/base/`, the design in `docs/infrastructure/`.
 
 ## Phase 2 — List peers
 
@@ -289,6 +296,8 @@ Libraries
       (not found, outside the shared folder, no shared folder); the resulting `TransferOffer` carries the request's
       id, so the requester can match it to its `get`
 - [ ] `protocol`: CLI ↔ agent `SendRequest`, `GetRequest` and progress/result messages
+- [ ] List a peer's shared files, across `protocol`, agent and CLI (decided 2026-12-24; design open, see
+      [ARCHITECTURE.md](infrastructure/ARCHITECTURE.md) open question 5)
 - [ ] `transfer`: chunked streaming read/write (never load a whole file), whole-file hash
 - [ ] `transfer`: filename rules: reject names invalid on the receiver (path separators, `..`, Windows reserved
       names and characters); UTF-8 on the wire (Windows UTF-16 paths ↔ UTF-8)
@@ -330,7 +339,7 @@ file outside the shared folder.
 
 Notes:
 - 2026-12-21 — `get` added (scp-style pull, decided by the user). Files are served only from one shared folder per
-  agent. Nothing is published or indexed: the requester must know the path. Browsing (`tadft ls`) is not planned.
+  agent. Nothing is published or indexed on the server. Listing a peer's shared files was added on 2026-12-24.
 - Path checks: compare **path components**, not strings, since `"/Shared"` is a string prefix of `"/SharedEvil"`.
   `std::filesystem::weakly_canonical` resolves `..` and symlinks before the comparison. The file could still be
   swapped for a symlink between the check and the open; acceptable inside one trust domain, but worth knowing.
@@ -438,8 +447,8 @@ TCP when UDP is blocked.
 
 - Direct P2P via NAT hole punching (impractical behind CGNAT; relay-only by decision)
 - Forward error correction (recovery is handled by resume + retransmission)
-- Publishing or announcing files for others to fetch, and browsing a peer's folder (by decision; `tadft get` from
-  the shared folder is in Phase 3)
+- Publishing or announcing files for others to fetch (by decision; `tadft get` from the shared folder, and listing
+  that folder, are in Phase 3)
 - Admin CLI for the server (by decision)
 - Sending whole folders (`scp -r` style)
 - Store-and-forward to offline agents (the server never stores files)

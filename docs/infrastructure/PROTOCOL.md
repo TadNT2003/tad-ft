@@ -1,7 +1,7 @@
 # Tad-FT — Protocol
 
 The wire format of Tad-FT: how messages are framed, what every header contains, and which messages exist. The
-networking background is in [NETWORKING.md](NETWORKING.md), the overview flows are in
+networking background is in [NETWORKING.md](../base/NETWORKING.md), the overview flows are in
 [ARCHITECTURE.md](ARCHITECTURE.md), and every flow with its failure cases is in [FLOWS.md](FLOWS.md).
 
 The Tad-FT specification is written during Phase 1, and grows with every phase that adds messages. Until then this
@@ -415,13 +415,13 @@ are listed in the checklist at the end.
 Every message on a stream connection (CLI ↔ agent, agent ↔ server over TCP) travels as one **frame**: a fixed 7-byte
 header, then the payload.
 
-| Offset | Size | Field | Meaning |
-|---|---|---|---|
-| 0 | `u24` | `length` | Payload length in bytes. **Counts only the payload**, not the 7-byte header |
-| 3 | `u8` | `type` | Message type; says how to read the payload |
-| 4 | `u8` | `flags` | Bit flags; see [Flags](#flags) |
-| 5 | `u16` | `request_id` | Ties a response to its request; rules still to be written (7.7) |
-| 7 | `length` | payload | The message's own fields, in the order its definition gives |
+| Offset | Size       | Field          | Meaning                                                                           |
+| ------ | ---------- | -------------- | --------------------------------------------------------------------------------- |
+| 0      | `u24`    | `length`     | Payload length in bytes. **Counts only the payload**, not the 7-byte header |
+| 3      | `u8`     | `type`       | Message type; says how to read the payload                                        |
+| 4      | `u8`     | `flags`      | Bit flags; see [Flags](#flags)                                                     |
+| 5      | `u16`    | `request_id` | Ties a response to its request; rules in 7.7                                      |
+| 7      | `length` | payload        | The message's own fields, in the order its definition gives                       |
 
 ```
  offset   0        3      4       5             7
@@ -461,8 +461,8 @@ keeps unparsed bytes in a buffer and repeats:
 3. Fewer than 7 + `length` bytes buffered: wait for more.
 4. Take the 7 + `length` bytes as one frame, remove them from the buffer, and go back to step 1.
 
-What happens after an invalid stream (close the connection, with or without a `Status` first) is part of the
-connection rules, not written yet (7.7).
+What happens after an invalid stream (close the connection, with or without a `Status` first) is defined
+in 7.7.
 
 #### Examples
 
@@ -484,26 +484,26 @@ These examples show framing only: `0x01` is `Hello` (7.6), but `"hello"` isn't a
 
 A type's range says **which program reads it**. The ranges may still change while the protocol is in development.
 
-| Range | Read by | Used for | Phase |
-|---|---|---|---|
-| `0x00` | nobody | Never valid, so an all-zero buffer fails loudly | — |
-| `0x01–0x0F` | any connection | Connection basics: hello, status, ping, goodbye | 1 |
-| `0x10–0x1F` | agent ↔ server, before encryption | Key exchange and authentication (reserved) | 5 |
-| `0x20–0x3F` | agent ↔ server | Registry and routing: peer list, relay envelope | 2–3 |
-| `0x40–0x7F` | agent ↔ agent, only inside a relay envelope | Transfer, get, resume | 3–4 |
-| `0x80–0xBF` | CLI ↔ agent (local IPC) | Agent info, peers, send, get, progress, cancel | 1–4 |
-| `0xC0–0xEF` | — | Unassigned, for a category not thought of yet | — |
-| `0xF0–0xFF` | — | Experiments in development builds; never sent by a release | — |
+| Range          | Read by                                      | Used for                                                   | Phase |
+| -------------- | -------------------------------------------- | ---------------------------------------------------------- | ----- |
+| `0x00`       | nobody                                       | Never valid, so an all-zero buffer fails loudly            | —    |
+| `0x01–0x0F` | any connection                               | Connection basics: hello, status, ping, goodbye            | 1     |
+| `0x10–0x1F` | agent ↔ server, before encryption           | Key exchange and authentication (reserved)                 | 5     |
+| `0x20–0x3F` | agent ↔ server                              | Registry and routing: peer list, relay envelope            | 2–3  |
+| `0x40–0x7F` | agent ↔ agent, only inside a relay envelope | Transfer, get, resume                                      | 3–4  |
+| `0x80–0xBF` | CLI ↔ agent (local IPC)                     | Agent info, peers, send, get, progress, cancel             | 1–4  |
+| `0xC0–0xEF` | —                                           | Unassigned, for a category not thought of yet              | —    |
+| `0xF0–0xFF` | —                                           | Experiments in development builds; never sent by a release | —    |
 
 Each connection accepts only the ranges below. A frame with any other type is refused **before its payload is
-parsed**, which makes the range check the first line of defence against untrusted input. Whether the connection is
-also closed is part of the connection rules (7.7).
+parsed**, which makes the range check the first line of defence against untrusted input. The connection is then
+closed (7.7).
 
-| Connection | Accepted types |
-|---|---|
-| Agent ↔ server, both directions | `0x01–0x3F` |
-| CLI ↔ agent, both directions | `0x01–0x0F`, `0x80–0xBF` |
-| Inside a relay envelope (agent ↔ agent) | `0x40–0x7F` |
+| Connection                               | Accepted types                 |
+| ---------------------------------------- | ------------------------------ |
+| Agent ↔ server, both directions         | `0x01–0x3F`                 |
+| CLI ↔ agent, both directions            | `0x01–0x0F`, `0x80–0xBF` |
+| Inside a relay envelope (agent ↔ agent) | `0x40–0x7F`, and `Status` (`0x03`) |
 
 #### Numbering rules
 
@@ -518,9 +518,9 @@ Agent-to-agent messages (`0x40–0x7F`) never travel bare. The sending agent wra
 server looks up the target, puts the **real sender's** name into a `RelayFrom` and forwards the inner frame
 unchanged.
 
-| Type | Name | Direction | Payload |
-|---|---|---|---|
-| `0x30` | `RelayTo` | agent → server | `string peer` (target agent's name), `bytes frame` |
+| Type     | Name          | Direction       | Payload                                                                    |
+| -------- | ------------- | --------------- | -------------------------------------------------------------------------- |
+| `0x30` | `RelayTo`   | agent → server | `string peer` (target agent's name), `bytes frame`                     |
 | `0x31` | `RelayFrom` | server → agent | `string peer` (sending agent's name, set by the server), `bytes frame` |
 
 ```
@@ -529,23 +529,27 @@ A ── RelayTo   { peer = "MACBOOK",   frame } ──► server ── RelayFr
 
 Rules:
 
-- `frame` is a **complete frame** (7-byte header and payload) whose type is in `0x40–0x7F`. Its request id belongs to
-  A and B and travels end to end unchanged, so the server translates no ids and keeps no table of them.
+- `frame` is a **complete frame** (7-byte header and payload) whose type is in `0x40–0x7F`, or a
+  `Status` (`0x03`) that answers one. Its request id belongs to A and B and travels end to end unchanged, so the server translates no ids and keeps no table of them.
 - The server reads **only the envelope** and never parses `frame`. From Phase 5, `frame` is ciphertext between A and
   B, so the server couldn't parse it anyway. The receiving agent checks the inner frame: its `length` must match
-  the size of `frame`, and its type must be in `0x40–0x7F`.
+  the size of `frame`, and its type must be in `0x40–0x7F` or be `Status`.
 - The server fills `RelayFrom.peer` from the registry entry of the connection the `RelayTo` arrived on, **never from
   the `RelayTo`**. This is how the server "stamps the sender", so an agent can't claim to be someone else.
 - The server accepts `RelayTo` only from agents and sends only `RelayFrom`. It refuses a `RelayFrom` from an agent
   and a `RelayTo` to the sender itself.
-- If the target isn't connected, the server answers `Status` `PEER_NOT_CONNECTED` (200). Which request id that
-  `Status` carries is part of the request-id rules (7.7).
+- If the target isn't connected, the server answers `Status` `PEER_NOT_CONNECTED` (200) with the
+  **envelope's** request id, because it can't see the inner one. The agent then fails the inner request it sent in
+  that envelope. To do so, it keeps the envelope's id with the pending inner request.
+- A successful `RelayTo` gets **no answer** from the server. What matters is the inner request, and the peer answers
+  that. The envelope's id counts as pending until its inner request finishes. If the inner frame is not a request,
+  no answer is awaited and its envelope id is free at once.
 - **Size.** The whole envelope must fit in the 1 MiB payload: 4 + `len(peer)` + 4 + `len(frame)` ≤ 1,048,576.
   An inner frame can therefore be at most 1,048,568 − `len(peer)` bytes, and its payload at most 1,048,561 −
   `len(peer)` bytes. Phase 3's chunk size must leave room for this, and Phase 5 adds encryption overhead on top.
 
 Example: A sends a `RelayTo` for agent `MAC`, wrapping an inner frame of type `0x40` with an empty payload. The
-inner message is illustrative only, and outer request id 5 is a placeholder until the request-id rules exist.
+inner message is illustrative only, and both request ids are arbitrary.
 
 ```
 00 00 12  30  00  00 05        header: length 18, type 0x30 RelayTo, no flags, request id 5
@@ -565,43 +569,44 @@ code. (The earlier `Error`, `TransferReject` and `GetReject` messages are gone.)
 Codes are grouped in hundreds, so a code's range shows where a failure came from. A receiver that doesn't know a
 code treats it as a general failure of that code's range.
 
-| Code | Name | Meaning | Phase |
-|---|---|---|---|
-| 0 | `OK` | The request succeeded, and it has no other response | 1 |
-| 1 | `UNKNOWN_TYPE` | The type is in an accepted range but isn't defined | 1 |
-| 2 | `MALFORMED` | The payload doesn't decode (truncated, or a field value out of range) | 1 |
-| 3 | `TYPE_NOT_ALLOWED` | The type isn't accepted on this connection, or not in its current state (e.g. before `Hello`) | 1 |
-| 4 | `UNSUPPORTED_VERSION` | The receiver doesn't speak the protocol version in `Hello` or `IpcHello` | 1 |
-| 5 | `FRAME_TOO_LARGE` | `length` is above 1 MiB | 1 |
-| 6 | `INTERNAL_ERROR` | The receiver failed for its own reasons; the request may work later | 1 |
-| 100 | `WRONG_JOIN_KEY` | `Hello` had a wrong or empty join key | 1 |
-| 101 | `NAME_IN_USE` | Another connected agent already has this name | 1 |
-| 102 | `BAD_TOKEN` | `IpcHello` had a wrong token | 1 |
-| 200 | `PEER_NOT_CONNECTED` | The target of a `RelayTo` isn't connected | 3 |
-| 300 | `NOT_FOUND` | The requested file doesn't exist in the shared folder | 3, provisional |
-| 301 | `OUTSIDE_SHARED_FOLDER` | The requested path resolves outside the shared folder | 3, provisional |
-| 302 | `NO_SHARED_FOLDER` | The agent has no shared folder configured | 3, provisional |
-| 303 | `INVALID_NAME` | The offered file name can't be stored on the receiver | 3, provisional |
-| 304 | `NO_SPACE` | The receiver doesn't have enough disk space | 3, provisional |
+| Code | Name                      | Meaning                                                                                         | Phase          |
+| ---- | ------------------------- | ----------------------------------------------------------------------------------------------- | -------------- |
+| 0    | `OK`                    | The request succeeded, and it has no other response                                             | 1              |
+| 1    | `UNKNOWN_TYPE`          | The type is in an accepted range but isn't defined                                              | 1              |
+| 2    | `MALFORMED`             | The payload doesn't decode (truncated, bytes left over, or a field value out of range)          | 1              |
+| 3    | `TYPE_NOT_ALLOWED`      | The type isn't accepted on this connection, or not in its current state (e.g. before `Hello`) | 1              |
+| 4    | `UNSUPPORTED_VERSION`   | The receiver doesn't speak the protocol version in `Hello` or `IpcHello`                    | 1              |
+| 5    | `FRAME_TOO_LARGE`       | `length` is above 1 MiB                                                                       | 1              |
+| 6    | `INTERNAL_ERROR`        | The receiver failed for its own reasons; the request may work later                             | 1              |
+| 100  | `WRONG_JOIN_KEY`        | `Hello` had a wrong or empty join key                                                         | 1              |
+| 101  | `NAME_IN_USE`           | Another connected agent already has this name                                                   | 1              |
+| 102  | `BAD_TOKEN`             | `IpcHello` had a wrong token                                                                  | 1              |
+| 200  | `PEER_NOT_CONNECTED`    | The target of a `RelayTo` isn't connected                                                     | 3              |
+| 300  | `NOT_FOUND`             | The requested file doesn't exist in the shared folder                                           | 3, provisional |
+| 301  | `OUTSIDE_SHARED_FOLDER` | The requested path resolves outside the shared folder                                           | 3, provisional |
+| 302  | `NO_SHARED_FOLDER`      | The agent has no shared folder configured                                                       | 3, provisional |
+| 303  | `INVALID_NAME`          | The offered file name can't be stored on the receiver                                           | 3, provisional |
+| 304  | `NO_SPACE`              | The receiver doesn't have enough disk space                                                     | 3, provisional |
 
 ### 7.6 Message table
 
 Phase 1 is decided (2026-12-23). Payload fields are provisional until the Phase 1 code exists.
 
-| Type | Name | Direction | Kind | Payload | Answered by |
-|---|---|---|---|---|---|
-| `0x01` | `Hello` | agent → server | request | `u16 version`, `string name`, `string join_key` | `Welcome`, or `Status` 4, 100, 101 |
-| `0x02` | `Welcome` | server → agent | response | `u16 version`, `u16 ping_interval_s` | — |
-| `0x03` | `Status` | any | response | `u16 code`, `string message` | — |
-| `0x04` | `Ping` | either side | request | empty | `PingAck` |
-| `0x05` | `PingAck` | either side | response | empty | — |
-| `0x06` | `Goodbye` | either side | no reply | `u16 code`, `string reason` | — (the sender then closes) |
-| `0x80` | `IpcHello` | CLI → agent | request | `u16 version`, `string token` | `Status` 0, 4, 102 |
-| `0x81` | `AgentInfoRequest` | CLI → agent | request | empty | `AgentInfoResponse` |
-| `0x82` | `AgentInfoResponse` | agent → CLI | response | `u8 state`, `string server`, `string name`, `u16 last_reject_code`, `string last_reject_message` | — |
+| Type     | Name                  | Direction       | Kind     | Payload                                                                                                    | Answered by                            |
+| -------- | --------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `0x01` | `Hello`             | agent → server | request  | `u16 version`, `string name`, `string join_key`                                                      | `Welcome`, or `Status` 4, 100, 101 |
+| `0x02` | `Welcome`           | server → agent | response | `u16 version`, `u16 ping_interval_s`                                                                   | —                                     |
+| `0x03` | `Status`            | any             | response | `u16 code`, `string message`                                                                           | —                                     |
+| `0x04` | `Ping`              | either side     | request  | empty                                                                                                      | `PingAck`                            |
+| `0x05` | `PingAck`           | either side     | response | empty                                                                                                      | —                                     |
+| `0x06` | `Goodbye`           | either side     | no reply | `u16 code`, `string reason`                                                                            | — (the sender then closes)            |
+| `0x80` | `IpcHello`          | CLI → agent    | request  | `u16 version`, `string token`                                                                          | `Status` 0, 4, 102                   |
+| `0x81` | `AgentInfoRequest`  | CLI → agent    | request  | empty                                                                                                      | `AgentInfoResponse`                  |
+| `0x82` | `AgentInfoResponse` | agent → CLI    | response | `u8 state`, `string server`, `string name`, `u16 last_reject_code`, `string last_reject_message` | —                                     |
 
 - **Version.** The frame header has no version field. The protocol version travels once per connection, in `Hello`
-  and `IpcHello`; it is 1 for now. What a mismatch does beyond `Status` 4 is part of the connection start (7.7).
+  and `IpcHello`; it is 1 for now. A receiver that doesn't support it answers `Status` 4 and
+  closes the connection.
 - **Ping.** Every `ping_interval_s` seconds (the server sets it in `Welcome`), the agent sends a `Ping`, and the
   server answers with a `PingAck` that carries the same request id. The server drops an agent that has sent
   nothing for three intervals, and the agent reconnects if a `PingAck` doesn't arrive in time. Either side may send
@@ -613,34 +618,84 @@ Phase 1 is decided (2026-12-23). Payload fields are provisional until the Phase 
 
 Numbers reserved for later phases. Their payloads are designed in their phase.
 
-| Phase | Agent ↔ server | Agent ↔ agent (inside the envelope) | CLI ↔ agent |
-|---|---|---|---|
-| 2 | `0x20` `PeerListRequest`, `0x21` `PeerListResponse` | — | `0x84`/`0x85` peers request/response |
-| 3 | `0x30` `RelayTo`, `0x31` `RelayFrom` (7.4) | `0x40` `TransferOffer`, `0x41` `TransferAccept`, `0x42` `Chunk`, `0x43` `TransferComplete`, `0x44` `TransferFailed`; `0x50` `GetRequest` | `0x88` send, `0x89` get, `0x8A` progress, `0x8B` result |
-| 4 | — | `0x48`+ resume messages | transfers list, cancel |
-| 5 | `0x10`+ key exchange | — | — |
-| 6 | none: the UDP transport has its own packet header **below** frames; it carries frames and adds no message type | | |
+| Phase | Agent ↔ server                                                                                                      | Agent ↔ agent (inside the envelope)                                                                                                                             | CLI ↔ agent                                                    |
+| ----- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 2     | `0x20` `PeerListRequest`, `0x21` `PeerListResponse`                                                          | —                                                                                                                                                               | `0x84`/`0x85` peers request/response                        |
+| 3     | `0x30` `RelayTo`, `0x31` `RelayFrom` (7.4)                                                                   | `0x40` `TransferOffer`, `0x41` `TransferAccept`, `0x42` `Chunk`, `0x43` `TransferComplete`, `0x44` `TransferFailed`; `0x50` `GetRequest` | `0x88` send, `0x89` get, `0x8A` progress, `0x8B` result |
+| 4     | —                                                                                                                   | `0x48`+ resume messages                                                                                                                                        | transfers list, cancel                                          |
+| 5     | `0x10`+ key exchange                                                                                               | —                                                                                                                                                               | —                                                              |
+| 6     | none: the UDP transport has its own packet header **below** frames; it carries frames and adds no message type |                                                                                                                                                                  |                                                                 |
 
-### 7.7 Still to decide
+### 7.7 Request ids and closing rules (decided 2026-12-24)
 
-- [ ] **Connection start**: the version is in `Hello`/`IpcHello` (7.6). Still open: a magic value before the first
-  frame (like HTTP/2's preface)? After `Status` `UNSUPPORTED_VERSION`, close at once?
-- [x] **Frame layout**: see 7.2.
-- [x] **Header fields**: type, flags and request id in every frame; see 7.2.
-- [x] **Message type numbers**: `u8`, ranges by reader, separate request and response types; see 7.3.
-- [ ] **Request ids**: who picks them on each connection (odd/even?). Which id a message without a reply carries
-  (`Goodbye`), and whether 0 means "no reply expected". Which id the server's `Status` 200 carries when it refuses a
-  `RelayTo`. A and B both start requests to each other inside envelopes, so they also need a rule.
-- [x] **Error format**: `Status` with a code and a text; see 7.5.
-- [ ] **Which errors close the connection**: likely `FRAME_TOO_LARGE` (the frame boundary is lost) but not
-  `PEER_NOT_CONNECTED`. Decide each code in 7.5.
-- [ ] **Unknown types and versions**: an unknown type is answered with `Status` `UNKNOWN_TYPE` (1). Does the
-  connection then continue? (It can, because the frame boundary is intact.)
-- [ ] **Trailing bytes**: a payload with bytes left over after its last field. Reject it as `MALFORMED`, or ignore
-  the extra bytes so a newer sender can append fields?
-- [ ] **Connection state machine**: what each side may send before `Hello`/`Welcome`, and after `Goodbye`.
-- [x] **Byte order**: big-endian; see 7.1.
-- [ ] **Message table**: Phase 1 is in 7.6; Phases 2–5 have numbers reserved.
+#### Request ids
+
+- The sender of a request picks its id. The response carries **the same id**.
+- The message type says whether a frame is a request or a response, so both sides may use the same ids at the same
+  time: `Ping` 7 from the agent and `Ping` 7 from the server are two unrelated requests. No odd/even rule is needed.
+- Every value is an ordinary id, including 0. A message without a reply (`Goodbye`) also carries an id; its receiver
+  ignores it.
+- An id is **reused only after its response has arrived**, or after the request has failed (timeout, connection lost).
+  There are only 65,536 ids, so a sender counts up, wraps around, and skips ids that are still pending. Otherwise one
+  response could belong to two requests.
+- An id belongs to one connection. Inside a relay envelope it belongs to the two agents, so an agent keeps its
+  pending requests to each peer apart from those to other peers and to the server.
+
+#### Which errors close the connection
+
+| Error | Answer | Then |
+|---|---|---|
+| `length` above 1 MiB | `Status` 5 (best effort) | close |
+| Type not accepted on this connection, or not in its current state | `Status` 3 | close |
+| Type not defined, even inside an accepted range | `Status` 1 | close |
+| Payload doesn't decode, or has bytes left over after its last field | `Status` 2 | close |
+| Protocol version not supported | `Status` 4 | close |
+
+Because unknown types and extra bytes both close the connection, a new message or a new field is **not** compatible
+with older programs: any such change needs a new protocol version.
+
+**Inside a relay envelope** these rules don't apply. A bad inner frame never closes the receiver's connection to the
+server; otherwise any agent could disconnect any other. The receiver drops the inner frame and answers its sender
+with the same `Status` code through the relay. It never answers a bad inner `Status`, so two agents can't keep
+sending each other errors.
+
+### 7.8 Connection start (decided 2026-12-24)
+
+The program that opens a connection sends the **magic value** first: the four bytes `54 41 44 46`, ASCII `TADF`. It
+is Tad-FT's signature, and says "this is Tad-FT" before anything else. The first frame follows directly: `Hello`
+towards the server, `IpcHello` towards the agent.
+
+- It's sent once per connection, by the opening side only. The other side answers with ordinary frames.
+- It isn't a frame: it has no header, and no `length` counts it.
+- The receiver checks it before it reads any frame. If the bytes differ, it closes the connection **without a
+  `Status`**, because the other side doesn't speak Tad-FT.
+- The magic value never changes. The protocol version is in `Hello`/`IpcHello`.
+
+It identifies the protocol and protects nothing: anyone can send four bytes. Access is controlled by the join key and
+the IPC token.
+
+Example: the first bytes an agent named `MAC` sends, with join key `k`.
+
+```
+54 41 44 46                    magic "TADF"
+00 00 0E  01  00  00 01        header: length 14, type 0x01 Hello, no flags, request id 1
+00 01                          version 1
+00 00 00 03  4D 41 43          name "MAC"
+00 00 00 01  6B                join_key "k"
+```
+
+### 7.9 Still to decide
+
+For Phase 1:
+
+- [ ] **Timeouts, backoff, IPC file and the rest of the Phase 1 behaviour**: the open proposals in
+  [FLOWS.md](FLOWS.md) section 8. P27 changes the payload of `AgentInfoResponse`.
+
+For Phase 3:
+
+- [ ] **Listing a peer's shared files**: messages and limits; see [ARCHITECTURE.md](ARCHITECTURE.md), open
+  questions.
+- [ ] **Message table**: Phase 1 is in 7.6; later phases have numbers reserved.
 
 ## Sources
 
