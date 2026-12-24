@@ -37,6 +37,18 @@ namespace tad {
     std::optional<std::uint16_t> ByteReader::read_u16() {
         return read_big_endian<std::uint16_t>();
     }
+    std::optional<std::uint32_t> ByteReader::read_u24() {
+        std::size_t start_pos = pos_;
+        auto u16_read = this->read_u16();
+        auto u8_read = this->read_u8();
+        if (u16_read.has_value() && u8_read.has_value()) {
+            std::uint16_t u16_byte = *u16_read;
+            std::uint8_t u8_byte = *u8_read;
+            return (static_cast<std::uint32_t>(u16_byte) << 8) | static_cast<std::uint32_t>(u8_byte);
+        }
+        pos_ = start_pos;
+        return std::nullopt;
+    }
     std::optional<std::uint32_t> ByteReader::read_u32() {
         return read_big_endian<std::uint32_t>();
     }

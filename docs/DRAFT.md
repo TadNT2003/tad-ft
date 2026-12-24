@@ -14,3 +14,23 @@ Answer for each questions:
 7. Unknown type: a `STATUS` type with status code for it
 8. Byte order: Ofcouse big endian
 9. Message table:
+
+## 2. Apps overview
+
+### `tadftd`- The client agent
+
+The advanced mirror of `client.py` from my computer network assignment. This is where the main processer of CLI live. It will:
+
+* Register to the server on the first time it startup. Require a server configuration (IP/hostname/domain + join key).
+* Push its file onto the target clients (relay by server) - by CLI
+* Receive file transfered by another client - result of the previous job
+* Get status of its peers, including connection and shared files - by CLI
+* Automatically heartbeat to server, including its status, in an intervals
+* Fetch a file from a peer's shared folder - by CLI
+* Send file when receive fetch request from another peer - result of the previous job
+* Agent management jobs - by CLI
+* More detail for later
+
+### `tadft-server`- The server that relay any P2P connection
+
+The one selfhost server to manage its clients and relay any P2P connection between them.

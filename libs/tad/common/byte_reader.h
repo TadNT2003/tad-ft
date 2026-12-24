@@ -15,6 +15,7 @@ namespace tad {
 
             [[nodiscard]] std::optional<std::uint8_t> read_u8();
             [[nodiscard]] std::optional<std::uint16_t> read_u16();
+            [[nodiscard]] std::optional<std::uint32_t> read_u24();
             [[nodiscard]] std::optional<std::uint32_t> read_u32();
             [[nodiscard]] std::optional<std::uint64_t> read_u64();
             [[nodiscard]] std::optional<std::vector<std::uint8_t>> read_bytes();

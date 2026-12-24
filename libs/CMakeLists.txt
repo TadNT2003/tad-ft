@@ -18,6 +18,11 @@ tad_add_library(common
     DEPENDS
 )
 
+tad_add_library(protocol
+    SOURCES frame_decoder.cpp
+    DEPENDS tad::common
+)
+
 # --- common (Manual added)
 # add_library(tad_ft_common common/byte_writer.cpp)
 # add_library(tad::common ALIAS tad_ft_common)

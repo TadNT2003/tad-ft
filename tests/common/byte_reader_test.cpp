@@ -68,6 +68,55 @@ TEST(ByteReader, ReadMixSuccessive) {
     EXPECT_EQ(reader.read_u16(), 0x84D0);
 }
 
+TEST(ByteReader, ReadU24Full) {
+    const std::vector<std::uint8_t> sample{0x12, 0x34, 0x56};
+    tad::ByteReader reader(sample.data(), sample.size());
+    EXPECT_EQ(reader.read_u24(), 0x123456u);
+    EXPECT_EQ(reader.remaining(), 0u);
+}
+
+// The high bit of each byte is set in turn, so a sign extension or a wrong shift is noticed.
+TEST(ByteReader, ReadU24Boundaries) {
+    const std::vector<std::uint8_t> sample{
+        0x00, 0x00, 0x00,
+        0x00, 0x00, 0x80,
+        0x00, 0x80, 0x00,
+        0x80, 0x00, 0x00,
+        0x10, 0x00, 0x00,
+        0xFF, 0xFF, 0xFF
+    };
+    const std::vector<std::uint32_t> expected{0x000000, 0x000080, 0x008000, 0x800000, 0x100000, 0xFFFFFF};
+    tad::ByteReader reader(sample.data(), sample.size());
+    for (std::size_t i = 0; i < expected.size(); i++) {
+        EXPECT_EQ(reader.read_u24(), expected[i]) << "at index " << i;
+    }
+    EXPECT_EQ(reader.remaining(), 0u);
+}
+
+// Takes exactly 3 bytes: the fields around it are read correctly.
+TEST(ByteReader, ReadU24BetweenOtherFields) {
+    const std::vector<std::uint8_t> sample{0xAA, 0x01, 0x02, 0x03, 0xBB, 0xCC};
+    tad::ByteReader reader(sample.data(), sample.size());
+    EXPECT_EQ(reader.read_u8(), 0xAA);
+    EXPECT_EQ(reader.read_u24(), 0x010203u);
+    EXPECT_EQ(reader.remaining(), 2u);
+    EXPECT_EQ(reader.read_u16(), 0xBBCC);
+}
+
+// With 1 byte left the inner u8 read succeeds, with 2 the inner u16 read does.
+// Neither may move the position when the whole read fails.
+TEST(ByteReader, ReadU24FailedKeepsPosition) {
+    const std::vector<std::uint8_t> sample{0x01, 0x23};
+    for (std::size_t size = 0; size <= sample.size(); size++) {
+        tad::ByteReader reader(sample.data(), size);
+        EXPECT_EQ(reader.read_u24(), std::nullopt) << "with " << size << " bytes";
+        EXPECT_EQ(reader.remaining(), size) << "with " << size << " bytes";
+    }
+    tad::ByteReader reader(sample.data(), sample.size());
+    EXPECT_EQ(reader.read_u24(), std::nullopt);
+    EXPECT_EQ(reader.read_u16(), 0x0123);
+}
+
 TEST(ByteReader, ReadU32Failed) {
     const std::vector<std::uint8_t> sample{
         0x01, 0x23, 0x45

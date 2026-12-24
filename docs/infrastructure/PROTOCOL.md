@@ -651,6 +651,9 @@ Numbers reserved for later phases. Their payloads are designed in their phase.
 | Payload doesn't decode, or has bytes left over after its last field | `Status` 2 | close |
 | Protocol version not supported | `Status` 4 | close |
 
+`Status` 5 carries the request id from the rejected frame's header, like any other response. The whole 7-byte header
+has arrived by the time `length` is checked, so the id is available even though the payload is never read.
+
 Because unknown types and extra bytes both close the connection, a new message or a new field is **not** compatible
 with older programs: any such change needs a new protocol version.
 

@@ -82,7 +82,7 @@ These apply to every connection: agent ↔ server and CLI ↔ agent.
 | Case | Detected by | Handling | Code | Label |
 |---|---|---|---|---|
 | Part of a header or payload, then the connection closes | Reader: end of stream with bytes still buffered | Discard the partial frame; the connection is lost | — | decided (7.2) |
-| `length` > 1 MiB | Reader, right after the 7-byte header | Send `Status` 5 (best effort), then close. The next frame boundary is unknown, so the connection can't continue | 5 | decided (P1) |
+| `length` > 1 MiB | Reader, right after the 7-byte header | Send `Status` 5 (best effort) with the id from that header, then close. The next frame boundary is unknown, so the connection can't continue | 5 | decided (P1) |
 | Type outside the connection's accepted ranges (including `0x00`) | Range check, before the payload is parsed | Send `Status` 3, then close. A correct peer never does this, so it's a bug or an attack | 3 | decided (P2) |
 | Type inside an accepted range, but not defined | Decoder | Send `Status` 1, then close. A frame can only be processed if its type is defined | 1 | decided (P3) |
 | Payload doesn't decode, or has bytes left over after its last field | Decoder | Send `Status` 2, then close | 2 | decided (P4) |

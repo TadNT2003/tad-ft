@@ -1,13 +1,11 @@
 #include "tad/common/byte_writer.h"
-// #include "tad/common/types.h"
+#include "tad/common/constants.h"
 #include <type_traits>
 #include <cstdint>
 #include <cstddef>
 #include <vector>
 #include <string_view>
 #include <stdexcept>
-
-inline constexpr std::size_t MaxFrameSize = 1048576;
 
 namespace tad {
     template <typename T>
