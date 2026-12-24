@@ -29,6 +29,15 @@ namespace tad {
     void ByteWriter::write_u16(std::uint16_t value) {
         append_big_endian(value);
     }
+    void ByteWriter::write_u24(std::uint32_t value) {
+        if (value <= 0x00FFFFFF) {
+            for (int i = sizeof(std::uint32_t)-2; i >= 0; i--) {
+                std::uint8_t byte = static_cast<std::uint8_t>((value >> (8*i)) & 0xFF);
+                buffer_.push_back(byte);
+            }
+        }
+        else throw std::out_of_range("Value doesn't fit in 3 bytes");
+    }
     void ByteWriter::write_u32(std::uint32_t value) {
         append_big_endian(value);
     }
@@ -44,6 +53,9 @@ namespace tad {
         std::size_t str_size = str.length();
         write_length(str_size);
         buffer_.insert(buffer_.end(), str.begin(), str.end());
+    }
+    void ByteWriter::write_raw(const std::vector<std::uint8_t>& bytes) {
+        buffer_.insert(buffer_.end(), bytes.begin(), bytes.end());
     }
     // Kept for reference, not in use. To enable: move the definition to the header (templates
     // must be visible to callers), and check the element type, not just "constructible from

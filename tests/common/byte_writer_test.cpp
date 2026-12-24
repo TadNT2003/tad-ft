@@ -1,4 +1,5 @@
 #include "tad/common/byte_writer.h"
+#include "tad/common/byte_reader.h"
 #include <gtest/gtest.h>
 #include <vector>
 #include <cstdint>
@@ -280,5 +281,86 @@ TEST(ByteWriter, FailedWriteLeavesBufferUnchanged) {
     EXPECT_THROW(writer.write_bytes(std::vector<std::uint8_t>(1048577, 0x00)), std::length_error);
     EXPECT_THROW(writer.write_string(std::string(1048577, 'x')), std::length_error);
     const std::vector<std::uint8_t> expected{0xAB};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+// --- write_u24
+
+TEST(ByteWriter, WriteU24BigEndian) {
+    tad::ByteWriter writer;
+    writer.write_u24(0x123456);
+    const std::vector<std::uint8_t> expected{0x12, 0x34, 0x56};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+// Small values keep their leading zero bytes: always 3 bytes, never fewer.
+TEST(ByteWriter, WriteU24SmallValuesStillWriteThreeBytes) {
+    tad::ByteWriter writer;
+    writer.write_u24(0);
+    writer.write_u24(14);
+    writer.write_u24(0x0100);
+    const std::vector<std::uint8_t> expected{
+        0x00, 0x00, 0x00,
+        0x00, 0x00, 0x0E,
+        0x00, 0x01, 0x00
+    };
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteU24LargestValueSucceeds) {
+    tad::ByteWriter writer;
+    writer.write_u24(0xFFFFFF);
+    const std::vector<std::uint8_t> expected{0xFF, 0xFF, 0xFF};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+// Rejected instead of silently losing the top byte, and nothing is written.
+TEST(ByteWriter, WriteU24TooLargeThrowsAndLeavesBufferUnchanged) {
+    tad::ByteWriter writer;
+    writer.write_u8(0xAB);
+    EXPECT_THROW(writer.write_u24(0x01000000), std::out_of_range);
+    EXPECT_THROW(writer.write_u24(0xFFFFFFFF), std::out_of_range);
+    const std::vector<std::uint8_t> expected{0xAB};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, RoundTripU24) {
+    const std::vector<std::uint32_t> values{0, 1, 0xFF, 0x0100, 0xFFFF, 0x010000, 0x100000, 0x800000, 0xFFFFFF};
+    tad::ByteWriter writer;
+    for (std::uint32_t value : values) {
+        writer.write_u24(value);
+    }
+    tad::ByteReader reader(writer.bytes().data(), writer.bytes().size());
+    for (std::uint32_t value : values) {
+        EXPECT_EQ(reader.read_u24(), value);
+    }
+    EXPECT_EQ(reader.remaining(), 0u);
+}
+
+// --- write_raw
+
+// The difference from write_bytes: no length in front.
+TEST(ByteWriter, WriteRawAddsNoLength) {
+    tad::ByteWriter writer;
+    const std::vector<std::uint8_t> data{0x00, 0xAA, 0xFF};
+    writer.write_raw(data);
+    EXPECT_EQ(writer.bytes(), data);
+}
+
+TEST(ByteWriter, WriteRawEmptyWritesNothing) {
+    tad::ByteWriter writer;
+    writer.write_u8(0xAB);
+    writer.write_raw({});
+    const std::vector<std::uint8_t> expected{0xAB};
+    EXPECT_EQ(writer.bytes(), expected);
+}
+
+TEST(ByteWriter, WriteRawKeepsOrderWithOtherFields) {
+    tad::ByteWriter writer;
+    writer.write_u24(2);
+    writer.write_raw({0xAA, 0xBB});
+    writer.write_raw({0xCC});
+    writer.write_u16(0x1234);
+    const std::vector<std::uint8_t> expected{0x00, 0x00, 0x02, 0xAA, 0xBB, 0xCC, 0x12, 0x34};
     EXPECT_EQ(writer.bytes(), expected);
 }
