@@ -19,7 +19,7 @@ tad_add_library(common
 )
 
 tad_add_library(protocol
-    SOURCES frame_decoder.cpp
+    SOURCES frame_decoder.cpp frame_encoder.cpp
     DEPENDS tad::common
 )
 

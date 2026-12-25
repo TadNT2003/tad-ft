@@ -23,7 +23,7 @@ namespace tad {
             std::uint8_t frame_flags = byte_reader.read_u8().value();
             std::uint16_t frame_request_id = byte_reader.read_u16().value();
 
-            if (frame_payload_size > MaxFrameSize) {
+            if (frame_payload_size > MaxPayloadSize) {
                 buffer_.clear();
                 this->rejected_request_id_ = frame_request_id;
                 this->is_frame_too_large_ = true;

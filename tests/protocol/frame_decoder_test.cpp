@@ -264,7 +264,7 @@ TEST(FrameDecoder, FrameTooLargeLeavesFrameUnchanged) {
     const Bytes old_payload{0x01, 0x02};
     tad::FrameDecoder decoder;
     tad::Frame frame{0x7E, 0x11, 0x2222, old_payload};
-    feed_all(decoder, make_header(tad::MaxFrameSize + 1, 0x04, 0x00, 1));
+    feed_all(decoder, make_header(tad::MaxPayloadSize + 1, 0x04, 0x00, 1));
     ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
     EXPECT_EQ(frame.type, 0x7E);
     EXPECT_EQ(frame.flags, 0x11);
@@ -274,7 +274,7 @@ TEST(FrameDecoder, FrameTooLargeLeavesFrameUnchanged) {
 
 // Valid bytes after the error, in the same feed or a later one, must not revive the stream.
 TEST(FrameDecoder, FrameTooLargeIsSticky) {
-    Bytes sample = make_header(tad::MaxFrameSize + 1, 0x04, 0x00, 0x1234);
+    Bytes sample = make_header(tad::MaxPayloadSize + 1, 0x04, 0x00, 0x1234);
     append(sample, make_frame(0x04, 2, {0xAA}));
     tad::FrameDecoder decoder;
     tad::Frame frame;
@@ -289,7 +289,7 @@ TEST(FrameDecoder, FrameTooLargeIsSticky) {
 TEST(FrameDecoder, ValidFrameBeforeTooLarge) {
     const Bytes payload = make_payload(8);
     Bytes sample = make_frame(0x04, 1, payload);
-    append(sample, make_header(tad::MaxFrameSize + 1, 0x04, 0x00, 2));
+    append(sample, make_header(tad::MaxPayloadSize + 1, 0x04, 0x00, 2));
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, sample);

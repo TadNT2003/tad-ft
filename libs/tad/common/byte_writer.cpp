@@ -17,7 +17,7 @@ namespace tad {
         }
     }
     void ByteWriter::write_length(std::size_t size) {
-        if (size <= MaxFrameSize) {
+        if (size <= MaxPayloadSize) {
             write_u32(static_cast<std::uint32_t>(size));
         }
         else throw std::length_error("Exceed maximum field limit of 1 MiB");
