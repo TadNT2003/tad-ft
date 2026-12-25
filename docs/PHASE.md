@@ -230,7 +230,7 @@ CLI
 - [ ] A clear error when the agent isn't running
 
 Tests
-- [ ] Framing: frames split across reads, several frames in one read, oversized length rejected
+- [x] Framing: frames split across reads, several frames in one read, oversized length rejected
 - [ ] Integration: server + agent on localhost; the agent re-registers after the server restarts
 - [ ] Integration: a wrong join key and a duplicate name are both rejected with a clear error
 
@@ -262,6 +262,10 @@ Notes:
   side (PROTOCOL.md 7.8); a request id is reused only after its response; the server doesn't answer a successful
   `RelayTo`; a bad frame inside an envelope never closes the receiver's server connection (P33).
 - 2026-12-24 — Docs reorganized by the user: background in `docs/base/`, the design in `docs/infrastructure/`.
+- 2026-12-25 — Frame layer implemented: `Frame`, `FrameDecoder` (`feed`/`next`, sticky `FrameTooLarge`) and
+  `FrameEncoder` in `tad::protocol`, on new `u24` and raw-byte helpers in `common`. The limit is now `MaxPayloadSize` in
+  `common/constants.h`. 102 tests pass on Windows (debug). Left in the framing item: the magic value, which the
+  accepting side checks before it uses the decoder.
 
 ## Phase 2 — List peers
 
