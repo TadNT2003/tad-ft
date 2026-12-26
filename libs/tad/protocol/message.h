@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <string>
+#include <variant>
+#include <tuple>
 
 namespace tad {
     enum class MessageType : std::uint8_t {
@@ -17,48 +19,65 @@ namespace tad {
         AgentInfoResponse = 0x82,
     };
 
-    struct BaseMessage {
-        virtual const MessageType type() const = 0;
-        virtual ~BaseMessage() = default;
-    };
-    struct HelloMessage : BaseMessage {
+    struct HelloMessage {
         std::uint16_t version;
         std::string name;
         std::string join_key;
-        const MessageType type() const override { return MessageType::Hello; };
+        static constexpr MessageType type = MessageType::Hello;
+        auto fields() { return std::tie(version, name, join_key); };
     };
-    struct WelcomeMessage : BaseMessage {
+    struct WelcomeMessage {
         std::uint16_t version;
         std::uint16_t ping_interval_s;
-        const MessageType type() const override { return MessageType::Welcome; };
+        static constexpr MessageType type = MessageType::Welcome;
+        auto fields() { return std::tie(version, ping_interval_s); };
     };
-    struct StatusMessage : BaseMessage {
+    struct StatusMessage {
         std::uint16_t code;
         std::string message;
-        const MessageType type() const override { return MessageType::Status; };
+        static constexpr MessageType type = MessageType::Status;
+        auto fields() { return std::tie(code, message); };
     };
-    struct PingMessage : BaseMessage {
-        const MessageType type() const override { return MessageType::Ping; };
+    struct PingMessage {
+        static constexpr MessageType type = MessageType::Ping;
+        auto fields() { return std::tie(); };
     };
-    struct PingAckMessage : BaseMessage {
-        const MessageType type() const override { return MessageType::PingAck; };
+    struct PingAckMessage {
+        static constexpr MessageType type = MessageType::PingAck;
+        auto fields() { return std::tie(); };
     };
-    struct GoodbyeMessage : BaseMessage {
+    struct GoodbyeMessage {
         std::uint16_t code;
         std::string reason;
-        const MessageType type() const override { return MessageType::Goodbye; };
+        static constexpr MessageType type = MessageType::Goodbye;
+        auto fields() { return std::tie(code, reason); };
     };
-    struct IpcHelloMessage : BaseMessage {
+    struct IpcHelloMessage {
         std::uint16_t version;
         std::string token;
-        const MessageType type() const override { return MessageType::IpcHello; };
+        static constexpr MessageType type = MessageType::IpcHello;
+        auto fields() { return std::tie(version, token); };
     };
-    struct AgentInfoRequestMessage : BaseMessage {
-        const MessageType type() const override { return MessageType::AgentInfoRequest; };
+    struct AgentInfoRequestMessage {
+        static constexpr MessageType type = MessageType::AgentInfoRequest;
+        auto fields() { return std::tie(); };
     };
-    struct AgentInfoResponseMessage : BaseMessage {
+    struct AgentInfoResponseMessage {
         std::string server;
         std::string name;
-        const MessageType type() const override { return MessageType::AgentInfoResponse; };
+        static constexpr MessageType type = MessageType::AgentInfoResponse;
+        auto fields() { return std::tie(server, name); };
     };
+
+    using Message = std::variant<
+        HelloMessage,
+        WelcomeMessage,
+        StatusMessage,
+        PingMessage,
+        PingAckMessage,
+        GoodbyeMessage,
+        IpcHelloMessage,
+        AgentInfoRequestMessage,
+        AgentInfoResponseMessage
+    >;
 }

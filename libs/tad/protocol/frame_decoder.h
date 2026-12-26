@@ -1,13 +1,12 @@
 #pragma once
 
 #include "tad/protocol/frame.h"
-#include "tad/common/constants.h"
 #include <cstdint>
 #include <cstddef>
 #include <vector>
 
 namespace tad {
-    enum class DecodeResult {
+    enum class FrameDecodeResult {
         FrameReady, NeedMoreBytes, FrameTooLarge
     };
 
@@ -17,7 +16,7 @@ namespace tad {
             std::uint16_t rejected_request_id() const;
             void feed(const std::uint8_t* data, std::size_t size);
             // `frame` changes only on `FrameReady`
-            [[nodiscard]] DecodeResult next(tad::Frame& frame);
+            [[nodiscard]] FrameDecodeResult next(tad::Frame& frame);
 
         private:
             std::vector<std::uint8_t> buffer_;

@@ -9,7 +9,7 @@ message(STATUS "Compiler: ${CMAKE_CXX_COMPILER_ID}, MSVC=${MSVC}")
 # --- warnings (clang-cl takes MSVC-style flags; MSVC is true for clang-cl too)
 add_library(tad_ft_warnings INTERFACE)
 target_compile_options(tad_ft_warnings INTERFACE
-$<IF:$<BOOL:${MSVC}>,/W4,-Wall -Wextra -Wpedantic>)
+$<IF:$<BOOL:${MSVC}>,/W4 /permissive-,-Wall -Wextra -Wpedantic>)
 
 # --- components
 add_subdirectory(libs)

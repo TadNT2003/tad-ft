@@ -14,8 +14,8 @@ namespace tad {
             buffer_.insert(buffer_.end(), data, data + size);
         }
     }
-    DecodeResult FrameDecoder::next(tad::Frame& frame) {
-        if (this->is_frame_too_large_) return DecodeResult::FrameTooLarge;
+    FrameDecodeResult FrameDecoder::next(tad::Frame& frame) {
+        if (this->is_frame_too_large_) return FrameDecodeResult::FrameTooLarge;
         ByteReader byte_reader(this->buffer_.data(), this->buffer_.size());
         if (buffer_.size() >= FrameHeaderSize) {
             std::uint32_t frame_payload_size = byte_reader.read_u24().value();
@@ -27,17 +27,17 @@ namespace tad {
                 buffer_.clear();
                 this->rejected_request_id_ = frame_request_id;
                 this->is_frame_too_large_ = true;
-                return DecodeResult::FrameTooLarge;
+                return FrameDecodeResult::FrameTooLarge;
             }
-            if (buffer_.size() < FrameHeaderSize + frame_payload_size) return DecodeResult::NeedMoreBytes;
+            if (buffer_.size() < FrameHeaderSize + frame_payload_size) return FrameDecodeResult::NeedMoreBytes;
 
             frame.type = frame_type;
             frame.flags = frame_flags;
             frame.request_id = frame_request_id;
             frame.payload.assign(buffer_.data() + FrameHeaderSize, buffer_.data() + FrameHeaderSize + frame_payload_size);
             buffer_.erase(buffer_.begin(), buffer_.begin() + FrameHeaderSize + frame_payload_size);
-            return DecodeResult::FrameReady;
+            return FrameDecodeResult::FrameReady;
         }
-        return DecodeResult::NeedMoreBytes;
+        return FrameDecodeResult::NeedMoreBytes;
     }
 }
