@@ -1,5 +1,6 @@
 #include "tad/protocol/frame.h"
 #include "tad/protocol/frame_decoder.h"
+#include "tad/common/constants.h"
 #include "tad/common/byte_reader.h"
 #include <cstdint>
 #include <cstddef>

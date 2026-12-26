@@ -54,12 +54,12 @@ TEST(FrameDecoder, SingleFrame) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, sample);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.type, 0x04);
     EXPECT_EQ(frame.flags, 0x00);
     EXPECT_EQ(frame.request_id, 0x1234);
     EXPECT_EQ(frame.payload, expected_payload);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }
 
 // A frame without a payload (Ping, Goodbye) must be handed out once, not forever.
@@ -67,11 +67,11 @@ TEST(FrameDecoder, EmptyPayloadIsReturnedOnce) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, make_frame(0x06, 3, {}));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.type, 0x06);
     EXPECT_EQ(frame.request_id, 3);
     EXPECT_TRUE(frame.payload.empty());
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }
 
 // Sizes below, at and above the header size: mixing up the two offsets fails here.
@@ -81,9 +81,9 @@ TEST(FrameDecoder, SmallPayloadSizes) {
         tad::FrameDecoder decoder;
         tad::Frame frame;
         feed_all(decoder, make_frame(0x04, 1, payload));
-        ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady) << "payload size " << size;
+        ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady) << "payload size " << size;
         ASSERT_EQ(frame.payload, payload) << "payload size " << size;
-        ASSERT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes) << "payload size " << size;
+        ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes) << "payload size " << size;
     }
 }
 
@@ -93,7 +93,7 @@ TEST(FrameDecoder, LengthIsBigEndian) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, make_frame(0x04, 1, payload));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_TRUE(frame.payload == payload);
 }
 
@@ -103,11 +103,11 @@ TEST(FrameDecoder, HeaderFieldsArePassedThrough) {
     tad::Frame frame;
     feed_all(decoder, make_header(0, 0x00, 0x00, 0x0000));
     feed_all(decoder, make_header(0, 0xFF, 0xA5, 0xFFFF));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.type, 0x00);
     EXPECT_EQ(frame.flags, 0x00);
     EXPECT_EQ(frame.request_id, 0x0000);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.type, 0xFF);
     EXPECT_EQ(frame.flags, 0xA5);
     EXPECT_EQ(frame.request_id, 0xFFFF);
@@ -118,9 +118,9 @@ TEST(FrameDecoder, HeaderFieldsArePassedThrough) {
 TEST(FrameDecoder, NothingFed) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
     decoder.feed(nullptr, 0);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }
 
 TEST(FrameDecoder, ByteByByte) {
@@ -130,10 +130,10 @@ TEST(FrameDecoder, ByteByByte) {
     tad::Frame frame;
     for (std::size_t i = 0; i + 1 < sample.size(); i++) {
         decoder.feed(&sample[i], 1);
-        ASSERT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes) << "after byte " << i;
+        ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes) << "after byte " << i;
     }
     decoder.feed(&sample.back(), 1);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.request_id, 0x1234);
     EXPECT_EQ(frame.payload, payload);
 }
@@ -150,9 +150,9 @@ TEST(FrameDecoder, EverySplitPoint) {
         tad::Frame frame;
         std::vector<tad::Frame> frames;
         decoder.feed(sample.data(), split);
-        while (frames.size() < 3 && decoder.next(frame) == tad::DecodeResult::FrameReady) frames.push_back(frame);
+        while (frames.size() < 3 && decoder.next(frame) == tad::FrameDecodeResult::FrameReady) frames.push_back(frame);
         decoder.feed(sample.data() + split, sample.size() - split);
-        while (frames.size() < 3 && decoder.next(frame) == tad::DecodeResult::FrameReady) frames.push_back(frame);
+        while (frames.size() < 3 && decoder.next(frame) == tad::FrameDecodeResult::FrameReady) frames.push_back(frame);
 
         ASSERT_EQ(frames.size(), 2u) << "split at " << split;
         ASSERT_EQ(frames[0].request_id, 1) << "split at " << split;
@@ -169,7 +169,7 @@ TEST(FrameDecoder, NeedMoreBytesLeavesFrameUnchanged) {
     Bytes sample = make_frame(0x04, 1, make_payload(10));
     sample.pop_back();
     feed_all(decoder, sample);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
     EXPECT_EQ(frame.type, 0x7E);
     EXPECT_EQ(frame.flags, 0x11);
     EXPECT_EQ(frame.request_id, 0x2222);
@@ -188,11 +188,11 @@ TEST(FrameDecoder, ManyFramesInOneFeed) {
     tad::Frame frame;
     feed_all(decoder, sample);
     for (std::uint16_t i = 0; i < count; i++) {
-        ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady) << "frame " << i;
+        ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady) << "frame " << i;
         ASSERT_EQ(frame.request_id, i);
         ASSERT_EQ(frame.payload, make_payload(i % 20u)) << "frame " << i;
     }
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }
 
 // The caller's loop reuses one Frame: nothing of the previous payload may remain.
@@ -204,11 +204,11 @@ TEST(FrameDecoder, ReusedFrameIsReplaced) {
     feed_all(decoder, make_frame(0x04, 1, long_payload));
     feed_all(decoder, make_frame(0x04, 2, short_payload));
     feed_all(decoder, make_frame(0x04, 3, {}));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.payload, long_payload);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.payload, short_payload);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_TRUE(frame.payload.empty());
 }
 
@@ -220,10 +220,10 @@ TEST(FrameDecoder, FrameOwnsItsPayload) {
     tad::Frame first;
     tad::Frame second;
     feed_all(decoder, input);
-    ASSERT_EQ(decoder.next(first), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(first), tad::FrameDecodeResult::FrameReady);
     input.assign(input.size(), 0xEE);
     feed_all(decoder, make_frame(0x04, 2, make_payload(5000)));
-    ASSERT_EQ(decoder.next(second), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(second), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(first.request_id, 1);
     EXPECT_EQ(first.payload, payload);
 }
@@ -235,9 +235,9 @@ TEST(FrameDecoder, LargestAllowedPayload) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, make_frame(0x04, 1, payload));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_TRUE(frame.payload == payload);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }
 
 // Rejected from the header alone, without waiting for any payload.
@@ -246,9 +246,9 @@ TEST(FrameDecoder, OneByteOverLimit) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     decoder.feed(sample.data(), sample.size() - 1);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
     decoder.feed(&sample.back(), 1);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     EXPECT_EQ(decoder.rejected_request_id(), 0x1234);
 }
 
@@ -256,7 +256,7 @@ TEST(FrameDecoder, LargestLengthValue) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, make_header(0xFFFFFF, 0x04, 0x00, 0xFFFF));
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     EXPECT_EQ(decoder.rejected_request_id(), 0xFFFF);
 }
 
@@ -265,7 +265,7 @@ TEST(FrameDecoder, FrameTooLargeLeavesFrameUnchanged) {
     tad::FrameDecoder decoder;
     tad::Frame frame{0x7E, 0x11, 0x2222, old_payload};
     feed_all(decoder, make_header(tad::MaxPayloadSize + 1, 0x04, 0x00, 1));
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     EXPECT_EQ(frame.type, 0x7E);
     EXPECT_EQ(frame.flags, 0x11);
     EXPECT_EQ(frame.request_id, 0x2222);
@@ -279,10 +279,10 @@ TEST(FrameDecoder, FrameTooLargeIsSticky) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, sample);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     feed_all(decoder, make_frame(0x04, 3, {0xBB}));
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     EXPECT_EQ(decoder.rejected_request_id(), 0x1234);
 }
 
@@ -293,9 +293,9 @@ TEST(FrameDecoder, ValidFrameBeforeTooLarge) {
     tad::FrameDecoder decoder;
     tad::Frame frame;
     feed_all(decoder, sample);
-    ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady);
+    ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady);
     EXPECT_EQ(frame.request_id, 1);
     EXPECT_EQ(frame.payload, payload);
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::FrameTooLarge);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameTooLarge);
     EXPECT_EQ(decoder.rejected_request_id(), 2);
 }

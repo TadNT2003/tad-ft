@@ -104,12 +104,12 @@ TEST(FrameEncoder, RoundTripPayloadSizes) {
         tad::FrameDecoder decoder;
         tad::Frame received;
         decoder.feed(bytes.data(), bytes.size());
-        ASSERT_EQ(decoder.next(received), tad::DecodeResult::FrameReady) << "payload size " << size;
+        ASSERT_EQ(decoder.next(received), tad::FrameDecodeResult::FrameReady) << "payload size " << size;
         EXPECT_EQ(received.type, sent.type) << "payload size " << size;
         EXPECT_EQ(received.flags, sent.flags) << "payload size " << size;
         EXPECT_EQ(received.request_id, sent.request_id) << "payload size " << size;
         EXPECT_TRUE(received.payload == sent.payload) << "payload size " << size;
-        EXPECT_EQ(decoder.next(received), tad::DecodeResult::NeedMoreBytes) << "payload size " << size;
+        EXPECT_EQ(decoder.next(received), tad::FrameDecodeResult::NeedMoreBytes) << "payload size " << size;
     }
 }
 
@@ -123,9 +123,9 @@ TEST(FrameEncoder, RoundTripStreamOfFrames) {
     }
     tad::Frame frame;
     for (std::uint16_t i = 0; i < 50; i++) {
-        ASSERT_EQ(decoder.next(frame), tad::DecodeResult::FrameReady) << "frame " << i;
+        ASSERT_EQ(decoder.next(frame), tad::FrameDecodeResult::FrameReady) << "frame " << i;
         ASSERT_EQ(frame.request_id, i);
         ASSERT_EQ(frame.payload, make_payload(i)) << "frame " << i;
     }
-    EXPECT_EQ(decoder.next(frame), tad::DecodeResult::NeedMoreBytes);
+    EXPECT_EQ(decoder.next(frame), tad::FrameDecodeResult::NeedMoreBytes);
 }

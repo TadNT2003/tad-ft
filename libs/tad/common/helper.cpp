@@ -6,53 +6,74 @@
 #include <cstddef>
 #include <vector>
 #include <string>
+#include <optional>
 
 namespace tad {
-    // template <typename T>
-    // void write_field(ByteWriter writer, T value) {
-    //     if constexpr (std::is_unsigned_v<T>) {
-    //         switch (sizeof(value))
-    //         {
-    //         case 1:
-    //             writer.write_u8(value);
-    //             break;
-    //         case 2:
-    //             writer.write_u16(value);
-    //             break;
-    //         case 4:
-    //             writer.write_u32(value);
-    //             break;
-    //         case 8:
-    //             writer.write_u64(value);
-    //             break;
-
-    //         default:
-    //             break;
-    //         }
-    //     }
-    //     if constexpr (std::is_same_v<std::decay_t<T>, std::string>) {
-    //         writer.write_string(value);
-    //     }
-    //     if constexpr (std::is_same_v<std::decay_t<T>, std::vector<std::uint8_t>>) {
-    //         writer.write_bytes(value);
-    //     }
-    // }
     void write_field(ByteWriter& writer, std::uint8_t value) {
         writer.write_u8(value);
-    };
+    }
     void write_field(ByteWriter& writer, std::uint16_t value) {
         writer.write_u16(value);
-    };
+    }
     void write_field(ByteWriter& writer, std::uint32_t value) {
         writer.write_u32(value);
-    };
+    }
     void write_field(ByteWriter& writer, std::uint64_t value) {
         writer.write_u64(value);
-    };
+    }
     void write_field(ByteWriter& writer, const std::string& value) {
         writer.write_string(value);
-    };
+    }
     void write_field(ByteWriter& writer, const std::vector<std::uint8_t>& value) {
         writer.write_bytes(value);
-    };
+    }
+
+    bool read_field(ByteReader& reader, std::uint8_t& value) {
+        const auto& read_val = reader.read_u8();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
+    bool read_field(ByteReader& reader, std::uint16_t& value) {
+        const auto& read_val = reader.read_u16();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
+    bool read_field(ByteReader& reader, std::uint32_t& value) {
+        const auto& read_val = reader.read_u32();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
+    bool read_field(ByteReader& reader, std::uint64_t& value) {
+        const auto& read_val = reader.read_u64();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
+    bool read_field(ByteReader& reader, std::string& value) {
+        const auto& read_val = reader.read_string();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
+    bool read_field(ByteReader& reader, std::vector<std::uint8_t>& value) {
+        const auto& read_val = reader.read_bytes();
+        if (read_val.has_value()) {
+            value = *read_val;
+            return true;
+        }
+        return false;
+    }
 }
