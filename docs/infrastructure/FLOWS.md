@@ -87,7 +87,7 @@ These apply to every connection: agent ↔ server and CLI ↔ agent.
 | Type inside an accepted range, but not defined | Decoder | Send `Status` 1, then close. A frame can only be processed if its type is defined | 1 | decided (P3) |
 | Payload doesn't decode, or has bytes left over after its last field | Decoder | Send `Status` 2, then close | 2 | decided (P4) |
 | Unknown flag bits | — | Ignore them | — | decided (7.2) |
-| A frame has started, but the rest trickles in (one byte per minute) | Per-frame deadline: once a frame's first byte has arrived, the whole frame must arrive within 30 s | Close | — | proposed (P5) |
+| A frame has started, but the rest trickles in (one byte per minute) | Per-frame deadline: once a frame's first byte has arrived, the whole frame must arrive within 30 s | Close | — | decided (P5) |
 
 The receive buffer is bounded without an extra rule. The reader handles one complete frame at a time, so it never
 holds more than one frame (at most 1,048,583 bytes) plus one read.
@@ -116,14 +116,18 @@ server.
 | The peer closes cleanly (end of stream) at a frame boundary | Reader | Normal after `Goodbye`; otherwise log "connection lost". Every pending request on the connection fails | decided |
 | Connection reset | OS error from read or write | Same as connection lost | decided |
 | Half-open: the other side is gone, but no packet says so (laptop asleep, NAT forgot the mapping) | Only by silence: `PingAck` missing (agent), nothing received for 3 intervals (server), request timeout (CLI) | Close, handle as connection lost | decided (7.6), timeouts proposed |
-| The peer stops reading, so frames queue up for sending | Size of the send queue | Above 4 MiB queued, close the connection. Phase 3 replaces this with backpressure for relayed data | proposed (P9) |
+| The peer stops reading, so frames queue up for sending | Size of the send queue | Above 4 MiB queued, close the connection. Phase 3 replaces this with backpressure for relayed data | decided (P9) |
 | `Goodbye` received | Reader | Stop sending, close. Further frames are ignored. Pending requests fail with "connection closed" | decided (7.6) |
 
 **Closing without losing the last frame.** A program that sends a `Status` and then closes at once can lose that
 `Status`. If its receive buffer still holds unread bytes when it closes, most operating systems send a **reset**
 instead of a normal close, and the peer may discard data it hasn't read yet, the `Status` included. So: send the
 last frame, shut down the sending side (`shutdown`), keep reading and discarding for up to 2 s until the peer closes,
-then close (P11).
+then close (decided, P11).
+
+**When the peer has stopped cooperating** (proposed, P34), a graceful close can hang: a peer that doesn't read never lets
+the last frame out. So closing because of P5 or P9 skips the graceful part and closes at once, and in every other
+close the 2 s cover the whole sequence, including sending the last frame.
 
 `Goodbye.code` uses the same code table as `Status`, with 0 for a normal shutdown (P10).
 
@@ -559,13 +563,14 @@ ones) or stay here as decided behaviour.
 | P2 ✅ | Type not accepted on the connection or in its current state: `Status` 3, then close | 2.1, 2.4 |
 | P3 ✅ | Type undefined but inside an accepted range: `Status` 1, then close (changed: the proposal was to continue) | 2.1 |
 | P4 ✅ | Payload doesn't decode, or has bytes left over: `Status` 2, then close | 2.1 |
-| P5 | Once a frame has started, it must be complete within 30 s, otherwise close | 2.1 |
+| P5 ✅ | Once a frame has started, it must be complete within 30 s, otherwise close | 2.1 |
 | P6 | A response with no pending request is dropped and never answered | 2.2 |
 | P7 | A response of the wrong type for its request counts as malformed | 2.2 |
 | P8 | Request timeouts: `Hello` 10 s, other agent → server requests 5 s, CLI → agent 10 s | 2.2 |
-| P9 | More than 4 MiB queued for sending on one connection: close (until Phase 3's backpressure) | 2.3 |
+| P9 ✅ | More than 4 MiB queued for sending on one connection: close (until Phase 3's backpressure) | 2.3 |
 | P10 | `Goodbye.code` uses the `Status` code table; 0 = normal | 2.3 |
-| P11 | Close gracefully: last frame, `shutdown`, read and discard for up to 2 s, then close | 2.3 |
+| P11 ✅ | Close gracefully: last frame, `shutdown`, read and discard for up to 2 s, then close | 2.3 |
+| P34 | P5 and P9 close at once, without the graceful part; otherwise the 2 s of P11 also cover sending the last frame | 2.3 |
 
 ### Registration
 

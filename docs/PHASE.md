@@ -272,6 +272,9 @@ Notes:
 - 2026-12-28 — Range check implemented: `is_type_allowed(connection, type)` in `protocol/type_range.h`, `constexpr`,
   checked for all 256 types on each connection kind. `ProtocolSignatureCode` holds the magic value. What's left of
   `protocol` for Phase 1 is only the use of that value, in `net`.
+- 2026-12-28 — Connection limits decided before starting `net` (P5, P9, P11; PROTOCOL.md 7.7): a started frame must
+  complete within 30 s, a connection with more than 4 MiB queued for sending is closed, and closing is graceful (last
+  frame, `shutdown`, read and discard for up to 2 s). New proposal P34: what to do when the peer won't cooperate.
 
 ## Phase 2 — List peers
 

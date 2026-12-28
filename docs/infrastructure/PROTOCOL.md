@@ -662,6 +662,15 @@ server; otherwise any agent could disconnect any other. The receiver drops the i
 with the same `Status` code through the relay. It never answers a bad inner `Status`, so two agents can't keep
 sending each other errors.
 
+#### Limits and closing (decided 2026-12-28)
+
+- **Frame deadline:** once the first byte of a frame has arrived, the whole frame must arrive within **30 s**, otherwise
+  the receiver closes. There is no deadline between frames: an idle connection is watched by `Ping`/`PingAck`.
+- **Send queue:** a connection with more than **4 MiB** waiting to be sent is closed. Phase 3 replaces this with
+  backpressure for relayed data.
+- **Graceful close:** send the last frame, shut down the sending side, read and discard for up to **2 s** until the
+  peer closes, then close. Closing right after sending can lose the last frame; [FLOWS.md](FLOWS.md) 2.3 explains why.
+
 ### 7.8 Connection start (decided 2026-12-24)
 
 The program that opens a connection sends the **magic value** first: the four bytes `54 41 44 46`, ASCII `TADF`. It
