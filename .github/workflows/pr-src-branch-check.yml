@@ -1,0 +1,28 @@
+name: PR source branch check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [ "main", "release" ]
+
+jobs:
+  check-source-branch:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Show source branch
+        env:
+            HEAD_REF: ${{ github.head_ref }}
+        run: |
+            echo "This PR is from '$HEAD_REF'"
+      - name: Fail if source branch is not in allowlist
+        if: >-
+            (github.head_ref != 'dev' && github.head_ref != 'release' && github.base_ref == 'main') ||
+            (github.head_ref != 'main' && github.base_ref == 'release') ||
+            github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "PRs to '${{ github.base_ref }}' must come from allowed branches."
+          exit 1
+
+      - name: Source branch is valid
+        run: echo "Source branch check passed."

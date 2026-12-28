@@ -12,3 +12,12 @@ include(GoogleTest)
 add_executable(tad_ft_common_tests common/byte_writer_test.cpp common/byte_reader_test.cpp)
 target_link_libraries(tad_ft_common_tests PRIVATE tad::common tad_ft_warnings GTest::gtest_main)
 gtest_discover_tests(tad_ft_common_tests)
+
+# -- protocol
+add_executable(tad_ft_protocol_tests
+    protocol/frame_decoder_test.cpp
+    protocol/frame_encoder_test.cpp
+    protocol/message_codec_test.cpp
+    protocol/type_range_test.cpp)
+target_link_libraries(tad_ft_protocol_tests PRIVATE tad::protocol tad_ft_warnings GTest::gtest_main)
+gtest_discover_tests(tad_ft_protocol_tests)

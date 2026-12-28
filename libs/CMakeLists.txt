@@ -12,9 +12,15 @@ function(tad_add_library name)
     )
 endfunction()
 
+# Each components library
 tad_add_library(common
-    SOURCES byte_writer.cpp byte_reader.cpp
+    SOURCES byte_writer.cpp byte_reader.cpp helper.cpp
     DEPENDS
+)
+
+tad_add_library(protocol
+    SOURCES frame_decoder.cpp frame_encoder.cpp
+    DEPENDS tad::common
 )
 
 # --- common (Manual added)
