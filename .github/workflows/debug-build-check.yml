@@ -1,10 +1,10 @@
 name: CMake debug build check on multiple platforms
 
 on:
-  push:
-    branches: [ "main" ]
+  # push:
+  #   branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "dev" ]
 
 jobs:
   build:
@@ -32,7 +32,7 @@ jobs:
             build_type: debug
             cpp_compiler: clang++
             platform: macos
-            
+
     steps:
     - name: Source checkout
       uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
         echo "VCPKG_BINARY_SOURCES=clear;files,${{ runner.temp }}/vcpkg-bincache,readwrite" >> "$GITHUB_ENV"
         mkdir -p "${{ runner.temp }}/vcpkg-bincache"
       # Setup environment variables and cache
-      
+
     - name: Clone custom vcpkg
       id: clone-vcpkg
       shell: bash
@@ -95,7 +95,7 @@ jobs:
         restore-keys: |
           vcpkg-bin-${{ matrix.platform }}
       # Cache vcpkg binaries
-        
+
     - name: Check toolchain
       shell: bash
       run: |
@@ -104,7 +104,7 @@ jobs:
         which ${{ matrix.cpp_compiler }}
         ${{ matrix.cpp_compiler }} --version
       # Log toolchain
-        
+
     - name: Configure CMake preset
       run: >
         cmake --preset ${{ matrix.platform }}-${{ matrix.build_type }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
