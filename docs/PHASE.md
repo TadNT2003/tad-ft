@@ -201,11 +201,11 @@ Libraries
 - [ ] CI check that fails on includes the dependency table doesn't allow
 - [x] `common`: length-prefixed strings and raw bytes in `ByteWriter`/`ByteReader` (names need them)
 - [ ] `protocol`: framing for stream transports (magic value, length prefix, max frame size, partial-read handling)
-- [ ] `protocol`: frame header (length, type, flags, request id; spec in [PROTOCOL.md](infrastructure/PROTOCOL.md) 7.2); type ranges
+- [x] `protocol`: frame header (length, type, flags, request id; spec in [PROTOCOL.md](infrastructure/PROTOCOL.md) 7.2); type ranges
       and the per-connection range check (7.3)
-- [ ] `protocol`: `Hello`/`Welcome` (agent name, join key, protocol version), `Status` with its codes, `Ping`/`PingAck`,
+- [x] `protocol`: `Hello`/`Welcome` (agent name, join key, protocol version), `Status` with its codes, `Ping`/`PingAck`,
       `Goodbye` (PROTOCOL.md 7.5, 7.6)
-- [ ] `protocol`: CLI ↔ agent `IpcHello`, `AgentInfoRequest`/`AgentInfoResponse`
+- [x] `protocol`: CLI ↔ agent `IpcHello`, `AgentInfoRequest`/`AgentInfoResponse`
 - [ ] `net`: Asio `io_context` wrapper, acceptor, TCP connection class with safe async lifetime
       (`std::enable_shared_from_this`), framed read/write, timers
 
@@ -266,6 +266,12 @@ Notes:
   `FrameEncoder` in `tad::protocol`, on new `u24` and raw-byte helpers in `common`. The limit is now `MaxPayloadSize` in
   `common/constants.h`. 102 tests pass on Windows (debug). Left in the framing item: the magic value, which the
   accepting side checks before it uses the decoder.
+- 2026-12-28 — `MessageCodec` implemented for all nine Phase 1 messages: each message lists its fields once in
+  `fields()`, and generic `encode<T>`/`decode<T>` do the rest. `decode` returns `std::optional` (empty = `MALFORMED`);
+  the caller matches the frame's type with a `switch`. 119 tests pass on Windows (debug).
+- 2026-12-28 — Range check implemented: `is_type_allowed(connection, type)` in `protocol/type_range.h`, `constexpr`,
+  checked for all 256 types on each connection kind. `ProtocolSignatureCode` holds the magic value. What's left of
+  `protocol` for Phase 1 is only the use of that value, in `net`.
 
 ## Phase 2 — List peers
 
