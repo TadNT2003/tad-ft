@@ -669,7 +669,8 @@ sending each other errors.
 - **Send queue:** a connection with more than **4 MiB** waiting to be sent is closed. Phase 3 replaces this with
   backpressure for relayed data.
 - **Graceful close:** send the last frame, shut down the sending side, read and discard for up to **2 s** until the
-  peer closes, then close. Closing right after sending can lose the last frame; [FLOWS.md](FLOWS.md) 2.3 explains why.
+  peer closes, then close. The 2 s cover the whole sequence, including sending the last frame. The two limits above
+  skip it and close at once, because that peer has stopped cooperating. Closing right after sending can lose the last frame; [FLOWS.md](FLOWS.md) 2.3 explains why.
 
 ### 7.8 Connection start (decided 2026-12-24)
 

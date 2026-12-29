@@ -23,6 +23,12 @@ tad_add_library(protocol
     DEPENDS tad::common
 )
 
+find_package(asio CONFIG REQUIRED)
+tad_add_library(net
+    SOURCES connection.cpp
+    DEPENDS tad::common tad::protocol
+)
+
 # --- common (Manual added)
 # add_library(tad_ft_common common/byte_writer.cpp)
 # add_library(tad::common ALIAS tad_ft_common)

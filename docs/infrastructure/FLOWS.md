@@ -125,7 +125,7 @@ instead of a normal close, and the peer may discard data it hasn't read yet, the
 last frame, shut down the sending side (`shutdown`), keep reading and discarding for up to 2 s until the peer closes,
 then close (decided, P11).
 
-**When the peer has stopped cooperating** (proposed, P34), a graceful close can hang: a peer that doesn't read never lets
+**When the peer has stopped cooperating** (decided, P34), a graceful close can hang: a peer that doesn't read never lets
 the last frame out. So closing because of P5 or P9 skips the graceful part and closes at once, and in every other
 close the 2 s cover the whole sequence, including sending the last frame.
 
@@ -570,7 +570,7 @@ ones) or stay here as decided behaviour.
 | P9 ✅ | More than 4 MiB queued for sending on one connection: close (until Phase 3's backpressure) | 2.3 |
 | P10 | `Goodbye.code` uses the `Status` code table; 0 = normal | 2.3 |
 | P11 ✅ | Close gracefully: last frame, `shutdown`, read and discard for up to 2 s, then close | 2.3 |
-| P34 | P5 and P9 close at once, without the graceful part; otherwise the 2 s of P11 also cover sending the last frame | 2.3 |
+| P34 ✅ | P5 and P9 close at once, without the graceful part; otherwise the 2 s of P11 also cover sending the last frame | 2.3 |
 
 ### Registration
 
