@@ -26,7 +26,7 @@ tad_add_library(protocol
 find_package(asio CONFIG REQUIRED)
 tad_add_library(net
     SOURCES connection.cpp
-    DEPENDS tad::common tad::protocol
+    DEPENDS asio::asio tad::common tad::protocol
 )
 
 # --- common (Manual added)

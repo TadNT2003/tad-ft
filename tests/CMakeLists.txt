@@ -9,7 +9,9 @@ find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
 # -- common
-add_executable(tad_ft_common_tests common/byte_writer_test.cpp common/byte_reader_test.cpp)
+add_executable(tad_ft_common_tests
+    common/byte_writer_test.cpp
+    common/byte_reader_test.cpp)
 target_link_libraries(tad_ft_common_tests PRIVATE tad::common tad_ft_warnings GTest::gtest_main)
 gtest_discover_tests(tad_ft_common_tests)
 
@@ -21,3 +23,10 @@ add_executable(tad_ft_protocol_tests
     protocol/type_range_test.cpp)
 target_link_libraries(tad_ft_protocol_tests PRIVATE tad::protocol tad_ft_warnings GTest::gtest_main)
 gtest_discover_tests(tad_ft_protocol_tests)
+
+# -- net
+find_package(asio CONFIG REQUIRED)
+add_executable(tad_ft_net_tests
+    net/connection_test.cpp)
+target_link_libraries(tad_ft_net_tests PRIVATE tad::net tad_ft_warnings GTest::gtest_main)
+gtest_discover_tests(tad_ft_net_tests)
