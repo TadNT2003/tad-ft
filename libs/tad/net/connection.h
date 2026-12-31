@@ -17,7 +17,7 @@ namespace tad {
     using ClosedCallback = std::function<void()>;
 
     enum class ConnectionStatus {
-        Active, Closing, Closed
+        NotStarted, Active, Closing, Closed
     };
 
     class Connection : public std::enable_shared_from_this<Connection> {
@@ -47,6 +47,6 @@ namespace tad {
             FrameDecoder decoder_;
             ConnectionType type_;
             bool is_accepting_;
-            ConnectionStatus status_ = ConnectionStatus::Active;
+            ConnectionStatus status_ = ConnectionStatus::NotStarted;
     };
 }

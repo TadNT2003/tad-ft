@@ -8,6 +8,6 @@
 namespace tad {
     class FrameEncoder {
         public:
-            [[nodiscard]] std::vector<std::uint8_t> encode(const Frame& frame) const;
+            [[nodiscard]] static std::vector<std::uint8_t> encode(const Frame& frame);
     };
 }

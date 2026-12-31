@@ -7,6 +7,7 @@
 #include <asio/io_context.hpp>
 #include <asio/ip/tcp.hpp>
 #include <asio/read.hpp>
+#include <asio/socket_base.hpp>
 #include <asio/write.hpp>
 #include <gtest/gtest.h>
 #include <chrono>
@@ -14,7 +15,9 @@
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+#include <stdexcept>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -41,6 +44,14 @@ namespace {
         Bytes all;
         for (const Bytes& part : parts) all.insert(all.end(), part.begin(), part.end());
         return all;
+    }
+
+    tad::Frame ping(std::uint16_t request_id, Bytes payload = {}) {
+        tad::Frame frame;
+        frame.type = kPing;
+        frame.request_id = request_id;
+        frame.payload = std::move(payload);
+        return frame;
     }
 
     class ConnectionTest : public ::testing::Test {
@@ -71,7 +82,12 @@ namespace {
             // Runs handlers until `done()` is true, for at most 5 s
             template <typename Predicate>
             bool run_until(Predicate done) {
-                const auto deadline = std::chrono::steady_clock::now() + 5s;
+                return run_for_at_most(5s, done);
+            }
+
+            template <typename Predicate>
+            bool run_for_at_most(std::chrono::milliseconds limit, Predicate done) {
+                const auto deadline = std::chrono::steady_clock::now() + limit;
                 while (!done() && std::chrono::steady_clock::now() < deadline) {
                     io_.restart();
                     io_.run_one_for(10ms);
@@ -87,6 +103,23 @@ namespace {
 
             bool wait_for_frames(std::size_t count) {
                 return run_until([&] { return frames_.size() >= count; });
+            }
+
+            // Reads exactly `size` bytes at the peer, or fewer if the connection ends first
+            Bytes peer_receives(std::size_t size) {
+                Bytes data(size);
+                std::size_t received = 0;
+                bool is_done = false;
+                asio::async_read(peer_, asio::buffer(data), [&](std::error_code, std::size_t count) {
+                    received = count;
+                    is_done = true;
+                });
+                if (!run_until([&] { return is_done; })) {
+                    peer_.cancel();  // the handler refers to local variables, so it has to run before returning
+                    run_until([&] { return is_done; });
+                }
+                data.resize(received);
+                return data;
             }
 
             // Waits for the end, then checks that it's reported once and that the connection is freed
@@ -218,6 +251,113 @@ TEST_F(ConnectionTest, LargestPayload) {
     EXPECT_TRUE(frames_[0].payload == payload);  // EXPECT_EQ would print 1 MiB on failure
 }
 
+// --- Sending frames
+
+TEST_F(ConnectionTest, SendOneFrame) {
+    open(true);
+    connection_.lock()->send(ping(0x1234, {0xAA, 0xBB}));
+
+    EXPECT_EQ(peer_receives(9), (Bytes{0x00, 0x00, 0x02, kPing, 0x00, 0x12, 0x34, 0xAA, 0xBB}));
+    EXPECT_EQ(closed_count_, 0);
+}
+
+TEST_F(ConnectionTest, SendAfterStartComesAfterTheMagic) {
+    open(false);
+    connection_.lock()->send(ping(1, {7}));
+
+    const Bytes expected = join({kMagic, encoded(kPing, 1, {7})});
+    EXPECT_EQ(peer_receives(expected.size()), expected);
+}
+
+TEST_F(ConnectionTest, SendManyFramesKeepsTheirOrder) {
+    open(true);
+    Bytes expected;
+    {
+        auto connection = connection_.lock();
+        // Different sizes, all sent before the first write can finish
+        for (std::uint16_t id = 0; id < 300; ++id) {
+            const Bytes payload(id, static_cast<std::uint8_t>(id));
+            connection->send(ping(id, payload));
+            expected = join({expected, encoded(kPing, id, payload)});
+        }
+    }
+    EXPECT_TRUE(peer_receives(expected.size()) == expected);
+}
+
+TEST_F(ConnectionTest, SendAgainAfterTheQueueIsEmpty) {
+    open(true);
+    for (std::uint16_t id = 0; id < 3; ++id) {
+        connection_.lock()->send(ping(id));
+        EXPECT_EQ(peer_receives(tad::FrameHeaderSize), encoded(kPing, id));
+        settle();
+    }
+}
+
+TEST_F(ConnectionTest, SendInsideTheFrameCallback) {
+    open(true);
+    connection_.lock()->on_frame([this](const tad::Frame& frame) {
+        connection_.lock()->send(ping(frame.request_id, {0xFF}));
+    });
+    peer_sends(join({kMagic, encoded(kPing, 1), encoded(kPing, 2)}));
+
+    const Bytes expected = join({encoded(kPing, 1, {0xFF}), encoded(kPing, 2, {0xFF})});
+    EXPECT_EQ(peer_receives(expected.size()), expected);
+}
+
+TEST_F(ConnectionTest, SendOversizedPayloadThrowsAndChangesNothing) {
+    open(true);
+    EXPECT_THROW(connection_.lock()->send(ping(1, Bytes(tad::MaxPayloadSize + 1))), std::length_error);
+
+    connection_.lock()->send(ping(2));
+    EXPECT_EQ(peer_receives(tad::FrameHeaderSize), encoded(kPing, 2));
+    EXPECT_EQ(closed_count_, 0);
+}
+
+// --- The send queue limit. No handler runs between the calls to send(), so every frame is still waiting
+
+TEST_F(ConnectionTest, SendQueueFullIsAllowed) {
+    open(true);
+    const Bytes payload(tad::MaxFrameQueueSize / 4 - tad::FrameHeaderSize);  // 4 frames are exactly the limit
+    for (std::uint16_t id = 0; id < 4; ++id) connection_.lock()->send(ping(id, payload));
+    EXPECT_EQ(closed_count_, 0);
+
+    // Once they're sent, there's room again
+    EXPECT_EQ(peer_receives(tad::MaxFrameQueueSize).size(), tad::MaxFrameQueueSize);
+    settle();
+    for (std::uint16_t id = 0; id < 4; ++id) connection_.lock()->send(ping(id, payload));
+    EXPECT_EQ(closed_count_, 0);
+    EXPECT_EQ(peer_receives(tad::MaxFrameQueueSize).size(), tad::MaxFrameQueueSize);
+}
+
+TEST_F(ConnectionTest, SendQueueAboveTheLimitCloses) {
+    open(true);
+    {
+        auto connection = connection_.lock();
+        const Bytes payload(tad::MaxFrameQueueSize / 4 - tad::FrameHeaderSize);
+        for (std::uint16_t id = 0; id < 4; ++id) connection->send(ping(id, payload));
+        connection->send(ping(4));  // even an empty frame is too much
+        EXPECT_EQ(closed_count_, 1);
+        connection->send(ping(5));  // ignored: the connection is closed
+    }
+    expect_closed_once();
+}
+
+TEST_F(ConnectionTest, NoFrameIsDeliveredAfterClosing) {
+    open(true);
+    peer_sends(kMagic);
+    settle();
+    asio::write(peer_, asio::buffer(encoded(kPing, 1)));
+    std::this_thread::sleep_for(50ms);  // the read has finished, but its handler hasn't run yet
+    {
+        auto connection = connection_.lock();
+        const Bytes payload(tad::MaxPayloadSize);
+        for (std::uint16_t id = 0; id < 4; ++id) connection->send(ping(id, payload));
+        ASSERT_EQ(closed_count_, 1);
+    }
+    expect_closed_once();
+    EXPECT_TRUE(frames_.empty()) << "on_frame was called after on_closed";
+}
+
 // --- The end of a connection
 
 TEST_F(ConnectionTest, DisallowedTypeCloses) {
@@ -266,4 +406,115 @@ TEST_F(ConnectionTest, MissingCallbacksAreAllowed) {
     settle();
     peer_.close();
     EXPECT_TRUE(run_until([&] { return connection_.expired(); }));
+}
+
+// --- Graceful close. `peer_receives(size + 1)` returns `size` bytes only if the stream ended after them. If on_closed
+// hasn't run at that point, the end came from the shutdown, not from closing the socket
+
+TEST_F(ConnectionTest, CloseWithNothingToSend) {
+    open(true);
+    peer_sends(kMagic);
+    settle();
+    connection_.lock()->close();
+
+    EXPECT_TRUE(peer_receives(1).empty());
+    EXPECT_EQ(closed_count_, 0) << "it should wait for the peer to close";
+    peer_.close();
+    EXPECT_TRUE(run_for_at_most(1s, [&] { return closed_count_ > 0; })) << "the peer's end wasn't noticed";
+    expect_closed_once();
+}
+
+TEST_F(ConnectionTest, CloseSendsTheWholeQueueFirst) {
+    open(true);
+    Bytes expected;
+    {
+        auto connection = connection_.lock();
+        for (std::uint16_t id = 0; id < 3; ++id) {
+            const Bytes payload(tad::MaxPayloadSize, static_cast<std::uint8_t>(id));
+            connection->send(ping(id, payload));
+            const Bytes bytes = encoded(kPing, id, payload);
+            expected.insert(expected.end(), bytes.begin(), bytes.end());
+        }
+        connection->close();
+    }
+
+    EXPECT_TRUE(peer_receives(expected.size() + 1) == expected);
+    EXPECT_EQ(closed_count_, 0);
+    peer_.close();
+    expect_closed_once();
+}
+
+TEST_F(ConnectionTest, CloseInsideTheFrameCallback) {
+    open(true);
+    connection_.lock()->on_frame([this](const tad::Frame& frame) {
+        frames_.push_back(frame);
+        auto connection = connection_.lock();
+        connection->send(ping(frame.request_id, {0xFF}));
+        connection->close();
+    });
+    peer_sends(join({kMagic, encoded(kPing, 1), encoded(kPing, 2)}));
+
+    const Bytes answer = encoded(kPing, 1, {0xFF});
+    EXPECT_EQ(peer_receives(answer.size() + 1), answer);
+    EXPECT_EQ(closed_count_, 0);
+    peer_.close();
+    EXPECT_TRUE(run_for_at_most(1s, [&] { return closed_count_ > 0; })) << "the peer's end wasn't noticed";
+    expect_closed_once();
+    EXPECT_EQ(frames_.size(), 1u) << "a frame was delivered after close()";
+}
+
+TEST_F(ConnectionTest, CloseDiscardsWhatStillArrives) {
+    open(true);
+    peer_sends(kMagic);
+    settle();
+    connection_.lock()->close();
+
+    // Valid frames, a disallowed type and an oversized length: none of it matters any more
+    peer_sends(join({encoded(kPing, 1), encoded(kPing, 2), encoded(0x80, 3), {0xFF, 0xFF, 0xFF, kPing, 0, 0, 4}}));
+    settle();
+    peer_sends(encoded(kPing, 5));
+    settle();
+    EXPECT_TRUE(frames_.empty()) << "a frame was delivered after close()";
+    EXPECT_EQ(closed_count_, 0);
+
+    peer_.close();
+    EXPECT_TRUE(run_for_at_most(1s, [&] { return closed_count_ > 0; })) << "the peer's end wasn't noticed";
+    expect_closed_once();
+}
+
+TEST_F(ConnectionTest, CloseIgnoresLaterCalls) {
+    open(true);
+    {
+        auto connection = connection_.lock();
+        connection->send(ping(1));
+        connection->close();
+        connection->send(ping(2));
+        connection->close();
+    }
+    EXPECT_EQ(peer_receives(2 * tad::FrameHeaderSize), encoded(kPing, 1));
+    peer_.close();
+    expect_closed_once();
+}
+
+TEST_F(ConnectionTest, CloseGivesUpOnASilentPeer) {
+    open(true);
+    const auto start = std::chrono::steady_clock::now();
+    connection_.lock()->close();
+    expect_closed_once();
+
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_GE(elapsed, 1900ms);
+    EXPECT_LE(elapsed, 3500ms);
+}
+
+TEST_F(ConnectionTest, CloseAfterThePeerIsGoneDoesNotThrow) {
+    open(true);
+    peer_sends(kMagic);
+    settle();
+    peer_.set_option(asio::socket_base::linger(true, 0));  // close with a reset, like a crashed program
+    peer_.close();
+    std::this_thread::sleep_for(50ms);  // the reset has arrived, but no handler has run yet
+
+    EXPECT_NO_THROW(connection_.lock()->close());
+    expect_closed_once();
 }

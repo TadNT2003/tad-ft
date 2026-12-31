@@ -8,7 +8,7 @@
 #include <stdexcept>
 
 namespace tad {
-    std::vector<std::uint8_t> FrameEncoder::encode(const Frame& frame) const {
+    std::vector<std::uint8_t> FrameEncoder::encode(const Frame& frame) {
         ByteWriter byte_writer;
         std::size_t length = frame.payload.size();
         if (length > MaxPayloadSize) throw std::length_error("Exceed maximum payload limit");
